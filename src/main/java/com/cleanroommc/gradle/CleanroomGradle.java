@@ -12,8 +12,10 @@ package com.cleanroommc.gradle;
 
 import com.cleanroommc.gradle.api.ext.CleanroomExtension;
 import com.cleanroommc.gradle.api.ext.DeobfExtension;
+import com.cleanroommc.gradle.api.ext.ProjectMode;
 import com.cleanroommc.gradle.api.task.IntermediateProcessor;
 import com.cleanroommc.gradle.api.task.mcp.WriteMappings;
+import com.cleanroommc.gradle.api.userdev.JarInJar;
 import com.cleanroommc.gradle.api.userdev.UserdevAttributes;
 import com.cleanroommc.gradle.api.util.CloseHttpClientFlowAction;
 import com.cleanroommc.gradle.api.util.Natives;
@@ -81,6 +83,7 @@ public abstract class CleanroomGradle implements Plugin<Project> {
         });
         project.getDependencies().getExtensions().add("cleanroomUserdev", new RemovedUserdevDependency());
         ToolConfigs.register(project);
+        project.getPluginManager().withPlugin("java", _ -> JarInJar.register(project));
         final var deobfExt = Objects.extension(project, "deobf", DeobfExtension.class);
 
         // A pipeline is registered when its mode is picked, which is usually before the buildscript sets
@@ -170,6 +173,9 @@ public abstract class CleanroomGradle implements Plugin<Project> {
                 action.execute(evaluatedProject);
             }
             runs.configureRuns();
+            if (ext.getMode().getOrNull() != ProjectMode.USERDEV) {
+                JarInJar.rejectOutsideUserdev(evaluatedProject, getProblems());
+            }
             deobfExt.wireTransformOrdering(evaluatedProject);
         });
     }

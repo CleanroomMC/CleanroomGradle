@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 
 /**
  * Resolution-graph helpers shared by the MMC pack and the installer profile.
@@ -44,6 +45,7 @@ public final class ResolvedLibraries {
 
     private static final String EXCLUDE_WILDCARD = "*";
     private static final String LOCAL_GROUP = "local";
+    private static final String SNAPSHOT = "-SNAPSHOT";
 
     private ResolvedLibraries() { }
 
@@ -126,6 +128,39 @@ public final class ResolvedLibraries {
         return List.copyOf(libraries);
     }
 
+    /**
+     * The module's coordinate with the classifier and extension its file name carries.
+     * A unique snapshot keeps the component's base {@code -SNAPSHOT} version.
+     *
+     * @param module the component the file was resolved for
+     * @param file   the resolved artifact
+     */
+    public static Coordinate coordinate(ModuleComponentIdentifier module, File file) {
+        var fileName = file.getName();
+        var dot = fileName.lastIndexOf('.');
+        var extension = dot == -1 ? "jar" : fileName.substring(dot + 1);
+        var stem = dot == -1 ? fileName : fileName.substring(0, dot);
+        var version = module.getVersion();
+        var prefix = module.getModule() + "-" + version;
+        if (version.endsWith(SNAPSHOT) && !stem.startsWith(prefix)) {
+            var timestamped = Pattern.compile(
+                Pattern.quote(module.getModule() + "-" + version.substring(0, version.length() - SNAPSHOT.length())) +
+                    "-\\d{8}\\.\\d{6}-\\d+"
+            )
+                .matcher(stem);
+            if (timestamped.lookingAt()) {
+                prefix = timestamped.group();
+            }
+        }
+        if (!stem.equals(prefix) && !stem.startsWith(prefix + "-")) {
+            throw new GradleException("Cannot derive the classifier for " + module + " from file " + fileName);
+        }
+        var classifier = stem.length() == prefix.length() ? null : stem.substring(prefix.length() + 1);
+        return Coordinate.of(module.getGroup(), module.getModule(), version)
+            .withClassifier(classifier)
+            .withExtension(extension);
+    }
+
     private static List<LibraryArtifact> artifactInputs(
         ObjectFactory objects, Set<ResolvedArtifactResult> artifacts, Map<ComponentIdentifier, String> repositoryUrls,
         Map<ComponentIdentifier, ModuleVersionIdentifier> identities) {
@@ -153,20 +188,7 @@ public final class ResolvedLibraries {
         if (!(artifact.getId().getComponentIdentifier() instanceof ModuleComponentIdentifier module)) {
             throw new GradleException("Expected a module artifact: " + artifact.getId());
         }
-        var fileName = artifact.getFile().getName();
-        var dot = fileName.lastIndexOf('.');
-        var extension = dot == -1 ? "jar" : fileName.substring(dot + 1);
-        var stem = dot == -1 ? fileName : fileName.substring(0, dot);
-        var prefix = module.getModule() + "-" + module.getVersion();
-        if (!stem.equals(prefix) && !stem.startsWith(prefix + "-")) {
-            throw new GradleException(
-                "Cannot derive the classifier for " + artifact.getId() + " from file " + fileName
-            );
-        }
-        var classifier = stem.length() == prefix.length() ? null : stem.substring(prefix.length() + 1);
-        return Coordinate.of(module.getGroup(), module.getModule(), module.getVersion())
-            .withClassifier(classifier)
-            .withExtension(extension);
+        return coordinate(module, artifact.getFile());
     }
 
     /**

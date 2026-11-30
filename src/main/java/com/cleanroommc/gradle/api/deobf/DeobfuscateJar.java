@@ -11,6 +11,7 @@
 package com.cleanroommc.gradle.api.deobf;
 
 import com.cleanroommc.gradle.api.schema.UserdevConfig;
+import com.cleanroommc.gradle.api.userdev.JarInJar;
 import com.cleanroommc.gradle.api.util.Execs;
 
 import org.gradle.api.InvalidUserDataException;
@@ -34,7 +35,13 @@ import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.process.ExecOperations;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.zip.ZipFile;
 import javax.inject.Inject;
 
 /**
@@ -84,10 +91,55 @@ public abstract class DeobfuscateJar implements TransformAction<DeobfuscateJar.P
 
         getArtifactDependencies().forEach(libraries::add);
         Execs.rename(getExecOperations(), parameters.getRenamerClasspath(), input, mappings, output, libraries);
+        nested(input, outputs, baseName + "-deobf" + JarInJar.DEOBF_NESTED_SUFFIX + "/", mappings, libraries);
     }
 
     @Inject
     protected abstract ExecOperations getExecOperations();
+
+    /**
+     * Extracts the mod's nested jars beside it, so dev runs can hand them to Bedrock as nested sources of the mod.
+     * Their metadata files are copied next to them without being outputs, which keeps them off the classpath.
+     */
+    private void nested(
+        File input, TransformOutputs outputs, String directory, List<File> mappings, List<File> libraries) {
+        try (var zip = new ZipFile(input)) {
+            var entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                var entry = entries.nextElement();
+                var name = entry.getName();
+                if (!name.startsWith(JarInJar.ROOT) || !name.endsWith(".jar")) {
+                    continue;
+                }
+                var output = outputs.file(directory + name.substring(JarInJar.ROOT.length()));
+                Files.createDirectories(output.getParentFile().toPath());
+                var raw = Files.createTempFile("nested", ".jar");
+                try {
+                    try (var stream = zip.getInputStream(entry)) {
+                        Files.copy(stream, raw, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                    if (JarInJar.referencesGame(raw.toFile())) {
+                        Execs.rename(
+                            getExecOperations(), getParameters().getRenamerClasspath(), raw.toFile(), mappings, output,
+                            libraries
+                        );
+                    } else {
+                        Files.copy(raw, output.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                    }
+                } finally {
+                    Files.delete(raw);
+                }
+                var metadata = zip.getEntry(name + JarInJar.METADATA);
+                if (metadata != null) {
+                    try (var stream = zip.getInputStream(metadata)) {
+                        Files.copy(stream, new File(output.getPath() + JarInJar.METADATA).toPath());
+                    }
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to extract the nested jars of " + input, e);
+        }
+    }
 
     public interface Parameters extends TransformParameters {
 
