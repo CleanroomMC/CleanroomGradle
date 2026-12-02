@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.28.0 - 2026-12-02
+
+> [!WARNING]
+> This version has breaking changes! More details below.
+
+### Breaking Changes
+
+- Cleanup after extensive audit *[commit by [@Rongmario](https://github.com/Rongmario) in [4e0564d](https://github.com/CleanroomMC/CleanroomGradle/commit/4e0564dd3331a427f17621532c94afe57ed09824)]*
+
+### Feature
+
+- Strata ramp up *[commit by [@Rongmario](https://github.com/Rongmario) in [cdcbeb8](https://github.com/CleanroomMC/CleanroomGradle/commit/cdcbeb81b7f0c82eb78fd56766d1dce8f885f3bc)]*
+- Jar-in-jar system *[commit by [@Rongmario](https://github.com/Rongmario) in [75f8e27](https://github.com/CleanroomMC/CleanroomGradle/commit/75f8e273a626d793bca827b9700a81231e35d93c)]*
+
+**Full Changelog**: https://github.com/CleanroomMC/CleanroomGradle/compare/0.27.0...0.28.0
+
 ## 0.27.0 - 2026-11-22
 
 > [!WARNING]
