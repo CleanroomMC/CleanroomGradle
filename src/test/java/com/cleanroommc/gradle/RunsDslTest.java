@@ -302,9 +302,10 @@ class RunsDslTest extends BaseFunctionalTest {
             """
         );
 
-        var args = this.project.userdevModuleArgs("0.4.5", "runCustom", "--dry-run");
+        var args = this.project.userdevModuleArgs("0.4.5", "runCustom", "--dry-run", "--offline");
         var output = runner(args).build().getOutput();
         PluginBuild.scheduled(output, "runCustom", "classes", "downloadAssets", "extractUserdevSrgToMcp");
+        PluginBuild.notScheduled(output, "extractUserdevMcpToSrg");
         assertThat(output).doesNotContain(":runClient ");
         PluginBuild.reused(runner(args).build().getOutput());
     }

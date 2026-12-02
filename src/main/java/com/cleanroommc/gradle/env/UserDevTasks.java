@@ -14,8 +14,11 @@ import com.cleanroommc.gradle.api.ext.CachesExtension;
 import com.cleanroommc.gradle.api.ext.CleanroomExtension;
 import com.cleanroommc.gradle.api.ext.DeobfExtension;
 import com.cleanroommc.gradle.api.ext.MinecraftExtension;
+import com.cleanroommc.gradle.api.ext.ModSpec;
 import com.cleanroommc.gradle.api.schema.UserdevConfig;
 import com.cleanroommc.gradle.api.task.Tasks;
+import com.cleanroommc.gradle.api.task.common.CheckJar;
+import com.cleanroommc.gradle.api.task.common.WriteModDescriptor;
 import com.cleanroommc.gradle.api.task.mc.RunMinecraft;
 import com.cleanroommc.gradle.api.task.userdev.ExtractUserdevFile;
 import com.cleanroommc.gradle.api.userdev.AccessTransformers;
@@ -29,10 +32,12 @@ import com.cleanroommc.gradle.api.userdev.UserdevAttributes;
 import com.cleanroommc.gradle.api.userdev.UserdevDependency;
 import com.cleanroommc.gradle.api.util.Environment;
 import com.cleanroommc.gradle.api.util.IO;
+import com.cleanroommc.gradle.api.util.ModJar;
 import com.cleanroommc.gradle.api.util.Natives;
 import com.cleanroommc.gradle.api.util.Objects;
 import com.cleanroommc.gradle.api.util.Property;
 import com.cleanroommc.gradle.api.util.dist.Repository;
+import com.cleanroommc.gradle.api.util.lazy.ProjectCoordinates;
 import com.cleanroommc.gradle.api.util.lazy.SourceSets;
 import com.cleanroommc.platformutils.Platform;
 
@@ -41,6 +46,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.apache.commons.lang3.StringUtils;
 
+import org.gradle.api.Action;
 import org.gradle.api.NamedDomainObjectProvider;
 import org.gradle.api.Project;
 import org.gradle.api.artifacts.Configuration;
@@ -57,6 +63,7 @@ import org.gradle.api.file.Directory;
 import org.gradle.api.file.FileCollection;
 import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.plugins.JavaPlugin;
+import org.gradle.api.plugins.JvmToolchainsPlugin;
 import org.gradle.api.provider.Provider;
 import org.gradle.api.tasks.Copy;
 import org.gradle.api.tasks.InputFile;
@@ -67,6 +74,7 @@ import org.gradle.api.tasks.SourceSet;
 import org.gradle.api.tasks.TaskProvider;
 import org.gradle.api.tasks.bundling.Jar;
 import org.gradle.api.tasks.compile.JavaCompile;
+import org.gradle.language.jvm.tasks.ProcessResources;
 import org.gradle.nativeplatform.MachineArchitecture;
 import org.gradle.nativeplatform.OperatingSystemFamily;
 import org.gradle.plugins.ide.idea.model.IdeaModel;
@@ -82,9 +90,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
+import java.nio.file.attribute.FileTime;
 import java.util.List;
 import java.util.Set;
-import java.util.jar.Manifest;
 import java.util.zip.ZipFile;
 
 public final class UserDevTasks {
@@ -102,8 +110,10 @@ public final class UserDevTasks {
     public final TaskProvider<RunMinecraft> runServer;
 
     public UserDevTasks(
-        Project project, CachesExtension caches, MinecraftExtension minecraft, UserdevDependency userdev,
+        Project project, CleanroomExtension cleanroom, ProjectCoordinates coordinates, UserdevDependency userdev,
         VanillaTasks vanilla) {
+        var caches = cleanroom.getCaches();
+        var bedrock = userdev.supportsBedrock();
         var hierarchy = hierarchyConfiguration(project, userdev);
         registerTransforms(project, userdev, caches, hierarchy);
 
@@ -120,8 +130,28 @@ public final class UserDevTasks {
             .configure(configuration -> configuration.getAttributes()
                 .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.COMPILE)));
 
+        var buildFile = project.getBuildFile().getAbsolutePath();
+        var checkModJar = project.getObjects().newInstance(CheckJar.class, false, buildFile);
         var jar = project.getTasks().named("jar", Jar.class);
-        jar.configure(task -> task.getArchiveClassifier().convention("mcp"));
+        jar.configure(task -> {
+            task.getArchiveClassifier().convention("mcp");
+            task.getInputs().property("cleanroomBedrock", bedrock);
+            task.doLast("checkModJar", archive -> {
+                if (bedrock.get()) {
+                    checkModJar.execute(archive);
+                }
+            });
+        });
+        var version = coordinates.getVersion();
+        project.getTasks().named(JavaPlugin.PROCESS_RESOURCES_TASK_NAME, ProcessResources.class).configure(task -> {
+            task.getInputs().property("cleanroomVersion", version);
+            task.getInputs().property("cleanroomBedrock", bedrock);
+            task.filesMatching(List.of(ModJar.MOD_FILE, ModJar.STRATUM_FILE), details -> {
+                if (bedrock.get()) {
+                    details.filter(line -> line.replace("${version}", version.get()));
+                }
+            });
+        });
         for (var name : new String[] { "apiElements", "runtimeElements" }) {
             project.getConfigurations().named(name).configure(configuration -> {
                 // Maven's main artifact is MCP even though the local archive has an MCP classifier.
@@ -130,22 +160,13 @@ public final class UserDevTasks {
             });
         }
         var renamer = project.getExtensions().getByType(RenamerExtension.class);
-        var config = userdev.getConfig();
-
-        this.extractMcpToSrg = Tasks.register(project, "extractUserdevMcpToSrg", ExtractUserdevFile.class);
-        this.extractMcpToSrg.configure(task -> {
-            task.getUserdevArtifact().set(userdev.getRawArtifact());
-            task.getEntryPath().set(userdev.getMcpToSrgPath());
-            task.getOutput().set(caches.getLocalDirectory().file("userdev/mcp2srg.tsrg"));
-        });
-        this.extractSrgToMcp = Tasks.register(project, "extractUserdevSrgToMcp", ExtractUserdevFile.class);
-        this.extractSrgToMcp.configure(task -> {
-            task.getUserdevArtifact().set(userdev.getRawArtifact());
-            task.getEntryPath().set(userdev.getSrgToMcpPath());
-            task.getOutput().set(caches.getLocalDirectory().file("userdev/srg2mcp.tsrg"));
-        });
+        this.extractMcpToSrg = extractMappings(project, caches, userdev, "extractUserdevMcpToSrg", "mcp2srg.tsrg",
+                userdev.getMcpToSrgPath());
+        this.extractSrgToMcp = extractMappings(project, caches, userdev, "extractUserdevSrgToMcp", "srg2mcp.tsrg",
+                userdev.getSrgToMcpPath());
         var deobf = project.getExtensions().getByType(DeobfExtension.class);
         deobf.useUserdev(userdev.getRawConfiguration());
+        deobf.getJarInJar().set(bedrock);
         deobf.getSrgLibraries().from(hierarchy);
         deobf.getSrgLibraries()
             .from(
@@ -156,6 +177,10 @@ public final class UserDevTasks {
                     .getFiles()
             );
 
+        var userdevGraph = project.getConfigurations()
+                .named(HIERARCHY_CONFIGURATION)
+                .flatMap(value -> value.getIncoming().getResolutionResult().getRootComponent());
+        var jij = new JarInJar(project, cleanroom.getJij(), userdevGraph, bedrock);
         this.reobfJar = Tasks.register(project, "reobfJar", RenameJar.class, renamer);
         this.reobfJar.configure(task -> {
             task.setGroup("build");
@@ -168,37 +193,49 @@ public final class UserDevTasks {
             var mcpToSrg = this.extractMcpToSrg.flatMap(ExtractUserdevFile::getOutput);
             task.doLast("remapAccessTransformers", t -> {
                 var output = ((RenameJar) t).getOutput().get().getAsFile().toPath();
-                try (var archive = FileSystems.newFileSystem(output)) {
-                    var manifest = archive.getPath("META-INF/MANIFEST.MF");
-                    if (!Files.isRegularFile(manifest)) {
-                        return;
-                    }
-                    String names;
-                    try (var stream = Files.newInputStream(manifest)) {
-                        names = new Manifest(stream).getMainAttributes().getValue("FMLAT");
-                    }
-                    if (names == null) {
+                try {
+                    var names = ModJar.read(output).accessTransformers(bedrock.get());
+                    if (names.isEmpty()) {
                         return;
                     }
                     var mappings = IMappingFile.load(mcpToSrg.get().getAsFile());
-                    for (var name : names.trim().split("\\s+")) {
-                        var at = archive.getPath("META-INF", name);
-                        if (Files.isRegularFile(at)) {
-                            Files.writeString(at, AccessTransformers.remap(Files.readString(at), mappings));
+                    try (var archive = FileSystems.newFileSystem(output)) {
+                        for (var name : names) {
+                            var at = archive.getPath("META-INF", name);
+                            if (Files.isRegularFile(at)) {
+                                Files.writeString(at, AccessTransformers.remap(Files.readString(at), mappings));
+                            }
                         }
                     }
                 } catch (IOException e) {
                     throw new UncheckedIOException("Failed to remap the access transformers in " + output, e);
                 }
             });
+            jij.nestInto(task, task.getOutput(), task.getMap());
+            // Last, so it hashes the final bytes. Bedrock skips the check in development, so only this jar needs it.
+            task.doLast("writeDigest", t -> {
+                if (!bedrock.get()) {
+                    return;
+                }
+                var output = ((RenameJar) t).getOutput().get().getAsFile().toPath();
+                try {
+                    if (!ModJar.read(output).checkForTamper()) {
+                        return;
+                    }
+                    var digest = ModJar.digest(output);
+                    try (var archive = FileSystems.newFileSystem(output)) {
+                        var entry = archive.getPath(ModJar.DIGEST_FILE);
+                        Files.createDirectories(entry.getParent());
+                        Files.writeString(entry, digest);
+                        Files.setLastModifiedTime(entry, FileTime.fromMillis(JarInJar.CONSTANT_TIME));
+                    }
+                } catch (IOException e) {
+                    throw new UncheckedIOException("Failed to write the digest of " + output, e);
+                }
+            });
         });
         project.getTasks().named("assemble").configure(task -> task.dependsOn(this.reobfJar));
 
-        var userdevGraph = project.getConfigurations()
-            .named(HIERARCHY_CONFIGURATION)
-            .flatMap(value -> value.getIncoming().getResolutionResult().getRootComponent());
-        var jij = new JarInJar(project, CleanroomExtension.get(project).getJij(), userdevGraph);
-        this.reobfJar.configure(task -> jij.nestInto(task, task.getOutput(), task.getMap()));
         project.getDependencies().getAttributesSchema().attribute(UserdevAttributes.MAPPINGS, strategy -> {
             strategy.getCompatibilityRules().add(UserdevAttributes.SrgAcceptsMcp.class);
             strategy.getDisambiguationRules().add(UserdevAttributes.PreferMcp.class);
@@ -224,8 +261,11 @@ public final class UserDevTasks {
                 sourceSet.getCompileClasspathConfigurationName(), sourceSet.getRuntimeClasspathConfigurationName()
             )) {
                 project.getConfigurations()
-                    .named(name)
-                    .configure(configuration -> JarInJar.pin(project, configuration, userdevGraph));
+                        .named(name)
+                        .configure(configuration -> {
+                            configuration.getAttributes().attributeProvider(UserdevAttributes.STRATA, bedrock);
+                            JarInJar.pin(project, configuration, userdevGraph);
+                        });
             }
         });
         jij.classpath.configure(configuration -> JarInJar.pin(project, configuration, userdevGraph));
@@ -257,34 +297,53 @@ public final class UserDevTasks {
             });
         }
 
-        this.runClient = RunRegistry.register(project, "runClient", RunMinecraft.class);
-        this.runServer = RunRegistry.register(project, "runServer", RunMinecraft.class);
+        cleanroom.onDescriptorDeclared(declared -> {
+            project.afterEvaluate(_ -> userdev.requireBedrock("cleanroom.mod { }"));
+            var spec = (ModSpec) declared;
+            var output = project.getLayout().getBuildDirectory().dir("cleanroom/descriptor");
+            // The block's own output is a resources directory too, and never a hand-written descriptor
+            var resourceDirectories = project.provider(() -> main.get()
+                .getResources()
+                .getSrcDirs()
+                .stream()
+                .filter(directory -> !directory.equals(output.get().getAsFile()))
+                .toList());
+            spec.getVersion().convention(version);
+            spec.getAccessTransformers()
+                .convention(resourceDirectories.map(directories -> userdev.getAccessTransformers()
+                    .getFiles()
+                    .stream()
+                    .filter(at -> directories.stream()
+                        .anyMatch(directory -> new File(directory, "META-INF/" + at.getName()).equals(at)))
+                    .map(File::getName)
+                    .toList()));
+            var write = Tasks.register(project, "writeModDescriptor", WriteModDescriptor.class);
+            write.configure(task -> {
+                task.setDescription("Writes the mod.json that cleanroom.mod { } declares.");
+                task.getFileName().set(ModJar.MOD_FILE);
+                task.getContent().set(project.provider(() -> WriteModDescriptor.format(spec.toJson())));
+                task.getHandWritten()
+                    .from(resourceDirectories.map(directories -> directories.stream()
+                        .map(directory -> new File(directory, ModJar.MOD_FILE))
+                        .toList()));
+                task.getBuildFile().set(buildFile);
+                task.getOutput().set(output);
+            });
+            main.configure(sourceSet -> sourceSet.getResources().srcDir(write));
+        });
 
-        var offline = project.getGradle().getStartParameter().isOffline();
-        var runDirectory = project.getLayout().getProjectDirectory().dir("run");
-        var natives = vanilla.extractNatives.map(Copy::getDestinationDir);
         var runtimeClasspath = project.getObjects().fileCollection().from(main.map(SourceSet::getRuntimeClasspath));
-        var client = config.map(value -> value.runs().client());
-        var server = config.map(value -> value.runs().server());
         var srgToMcp = this.extractSrgToMcp.flatMap(ExtractUserdevFile::getOutput);
         var mcpToSrgFile = project.files(this.extractMcpToSrg.flatMap(ExtractUserdevFile::getOutput));
-
-        RunRegistry.configure(project, this.runClient, task -> {
-            task.setGroup(RUNS_GROUP);
-            task.dependsOn(main.map(SourceSet::getClassesTaskName), vanilla.downloadAssets);
-            configureRun(task, Side.CLIENT, userdev, caches, minecraft, offline, runDirectory.dir("client"), natives);
-            task.classpath(runtimeClasspath, this.clientExtra, this.natives);
-            jij.listForRun(task, main, caches.getLocalDirectory().file("jij/" + task.getName() + ".mf"), mcpToSrgFile);
-            MinecraftRuns.fml(task, true, client.map(UserdevConfig.Run::launchClass), client.map(UserdevConfig.Run::tweakClass), client.map(UserdevConfig.Run::jvmArgs), srgToMcp);
-        });
-        RunRegistry.configure(project, this.runServer, task -> {
-            task.setGroup(RUNS_GROUP);
+        Action<RunMinecraft> modRun = task -> {
             task.dependsOn(main.map(SourceSet::getClassesTaskName));
-            configureRun(task, Side.SERVER, userdev, caches, minecraft, offline, runDirectory.dir("server"), natives);
-            task.classpath(runtimeClasspath, this.serverExtra, this.natives);
-            jij.listForRun(task, main, caches.getLocalDirectory().file("jij/" + task.getName() + ".mf"), mcpToSrgFile);
-            MinecraftRuns.fml(task, false, server.map(UserdevConfig.Run::launchClass), server.map(UserdevConfig.Run::tweakClass), server.map(UserdevConfig.Run::jvmArgs), srgToMcp);
-        });
+            jij.listForRun(task, main, caches.getLocalDirectory().file("jij/" + task.getName() + ".mf"),
+                    mcpToSrgFile);
+        };
+        this.runClient = registerRun(project, cleanroom, userdev, vanilla, Side.CLIENT, srgToMcp,
+                project.files(runtimeClasspath, this.clientExtra, this.natives), modRun);
+        this.runServer = registerRun(project, cleanroom, userdev, vanilla, Side.SERVER, srgToMcp,
+                project.files(runtimeClasspath, this.serverExtra, this.natives), modRun);
 
         // The transforms cannot reach an IDE, which takes sources by classifier from a repository
         var wantsSources = project.getProviders()
@@ -293,6 +352,9 @@ public final class UserDevTasks {
             .orElse(Property.USERDEV_SOURCES.bool(project.getProviders()));
         project.afterEvaluate(_ -> {
             var raw = userdev.getRawArtifact().get().getAsFile();
+            if (!project.getConfigurations().getByName(JarInJar.CONFIGURATION).getAllDependencies().isEmpty()) {
+                userdev.requireBedrock("Jar-in-Jar");
+            }
             var name = raw.getName().substring(0, raw.getName().length() - ".jar".length());
             var mirror = Repository.userdevSourcesMirror(project)
                 .dir("com/cleanroommc/cleanroom-userdev/" + name.substring("cleanroom-userdev-".length()))
@@ -389,8 +451,75 @@ public final class UserDevTasks {
             );
     }
 
-    public static void registerTransforms(
-        Project project, UserdevDependency userdev, CachesExtension caches, FileCollection libraries) {
+    public static void registerStratumRuns(Project project, CleanroomExtension cleanroom, String version) {
+        project.getPluginManager().apply(JvmToolchainsPlugin.class);
+        project.getDependencies().getArtifactTypes().maybeCreate(ArtifactTypeDefinition.JAR_TYPE);
+        var caches = cleanroom.getCaches();
+        var userdev = new UserdevDependency(project, version);
+        cleanroom.getRegisteredUserdev().set(userdev);
+        project.afterEvaluate(_ -> userdev.requireBedrock("Running a stratum"));
+        registerTransforms(project, userdev, caches, hierarchyConfiguration(project, userdev));
+        var vanilla = new VanillaTasks(project, caches, cleanroom.getMinecraft());
+        var mappings = extractMappings(project, caches, userdev, "extractUserdevSrgToMcp", "srg2mcp.tsrg",
+                userdev.getSrgToMcpPath()).flatMap(ExtractUserdevFile::getOutput);
+        var game = Objects.config(project, "_cleanroomStratumGame", "Cleanroom for stratum runs.");
+        game.configure(configuration -> configuration.attributes(attributes -> {
+            var objects = project.getObjects();
+            attributes.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.class, Usage.JAVA_RUNTIME));
+            attributes.attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.class, Category.LIBRARY));
+            attributes.attribute(
+                LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.class, LibraryElements.JAR)
+            );
+            attributes.attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.RUNTIME);
+        }));
+        project.getDependencies().add(game.getName(), userdev.getModuleDependency());
+        var jar = project.getTasks().named("jar", Jar.class);
+        var natives = nativesConfiguration(project, userdev);
+        for (var side : Side.values()) {
+            var extra = sideConfiguration(project, userdev,
+                    side.isClient() ? UserdevAttributes.CLIENT_EXTRA : UserdevAttributes.SERVER_EXTRA);
+            registerRun(project, cleanroom, userdev, vanilla, side, mappings,
+                    project.files(game, jar, extra, natives), _ -> { });
+        }
+    }
+
+    private static TaskProvider<ExtractUserdevFile> extractMappings(Project project, CachesExtension caches,
+            UserdevDependency userdev, String taskName, String output, Provider<String> entry) {
+        var extract = Tasks.register(project, taskName, ExtractUserdevFile.class);
+        extract.configure(task -> {
+            task.getUserdevArtifact().set(userdev.getRawArtifact());
+            task.getEntryPath().set(entry);
+            task.getOutput().set(caches.getLocalDirectory().file("userdev/" + output));
+        });
+        return extract;
+    }
+
+    private static TaskProvider<RunMinecraft> registerRun(Project project, CleanroomExtension cleanroom,
+            UserdevDependency userdev, VanillaTasks vanilla, Side side, Provider<?> srgToMcp, FileCollection classpath,
+            Action<RunMinecraft> configure) {
+        var client = side.isClient();
+        var run = RunRegistry.register(project, client ? "runClient" : "runServer", RunMinecraft.class);
+        var config = userdev.getConfig().map(value -> client ? value.runs().client() : value.runs().server());
+        var offline = project.getGradle().getStartParameter().isOffline();
+        var directory = project.getLayout().getProjectDirectory().dir(client ? "run/client" : "run/server");
+        var natives = vanilla.extractNatives.map(Copy::getDestinationDir);
+        RunRegistry.configure(project, run, task -> {
+            task.setGroup(RUNS_GROUP);
+            if (client) {
+                task.dependsOn(vanilla.downloadAssets);
+            }
+            configureRun(task, side, userdev, cleanroom.getCaches(), cleanroom.getMinecraft(), offline, directory,
+                    natives);
+            task.classpath(classpath);
+            configure.execute(task);
+            MinecraftRuns.fml(task, client, config.map(UserdevConfig.Run::launchClass),
+                    config.map(UserdevConfig.Run::tweakClass), config.map(UserdevConfig.Run::jvmArgs), srgToMcp);
+        });
+        return run;
+    }
+
+    public static void registerTransforms(Project project, UserdevDependency userdev, CachesExtension caches,
+            FileCollection libraries) {
         var dependencies = project.getDependencies();
         dependencies.getArtifactTypes()
             .named(

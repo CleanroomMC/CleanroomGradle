@@ -33,6 +33,9 @@ public record NativeJars(Map<String, String> platforms) {
     }
 
     /**
+     * Looks up the platform of a family jar.
+     *
+     * @param coordinate the jar's coordinate
      * @return the platform id a family maps this jar to, or null when no family declares it
      */
     public String platform(Coordinate coordinate) {

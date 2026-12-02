@@ -94,6 +94,8 @@ public class DeobfHandler {
 
     /**
      * Groovy resolves {@code deobf(...)} through {@link #call}, Kotlin DSL resolves it through this operator.
+     *
+     * @param notation the dependency notation, as {@link #call} takes it
      */
     public Dependency invoke(Object notation) {
         return call(notation);

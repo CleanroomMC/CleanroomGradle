@@ -105,6 +105,8 @@ public final class Natives {
 
     /**
      * The platform and handling of every family jar, which launcher entries are written from.
+     *
+     * @param project the project whose natives families are read
      */
     public static Provider<NativeJars> jars(Project project) {
         var natives = natives(project);
@@ -131,6 +133,9 @@ public final class Natives {
     /**
      * Family modules the runtime graph reaches only through their per-platform jars, as {@code group:module}.
      * A POM cannot name one classifier per platform, so it should leave these out.
+     *
+     * @param project the project whose natives families are read
+     * @param root    the root of the resolved runtime graph
      */
     public static Provider<Set<String>> perPlatformOnly(Project project, Provider<ResolvedComponentResult> root) {
         var natives = natives(project);
@@ -175,6 +180,9 @@ public final class Natives {
     /**
      * Fails for a boot library that its family maps on only some platforms.
      * The boot list ships to every platform, and Cleanroom's library loader refuses to start where a listed library has no jar.
+     *
+     * @param project       the project whose natives families are read
+     * @param bootLibraries the boot libraries, as {@code group:module}
      */
     public static void requireEveryPlatform(Project project, Collection<String> bootLibraries) {
         for (var family : natives(project)) {
@@ -199,6 +207,8 @@ public final class Natives {
     /**
      * Systems without published natives run Linux's.
      * Architectures without published natives fall back to x64.
+     *
+     * @param platform the platform to run on
      */
     public static Platform canonical(Platform platform) {
         var exact = find(platform.operatingSystem(), platform.architecture());
@@ -225,6 +235,8 @@ public final class Natives {
     /**
      * Gradle's {@code OperatingSystemFamily} names already match {@link OperatingSystem#id()}, but its architecture
      * names differ for x64 and arm64.
+     *
+     * @param platform the platform whose architecture is named
      */
     public static String machineArchitecture(Platform platform) {
         return switch (platform.architecture()) {

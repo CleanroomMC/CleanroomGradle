@@ -22,6 +22,7 @@ public final class UserdevAttributes {
     public static final Attribute<String> ROLE = Attribute.of("com.cleanroommc.userdev.role", String.class);
     public static final Attribute<String> VISIBILITY = Attribute.of("com.cleanroommc.userdev.visibility", String.class);
     public static final Attribute<String> MAPPINGS = Attribute.of("com.cleanroommc.mappings", String.class);
+    public static final Attribute<Boolean> STRATA = Attribute.of("com.cleanroommc.strata", Boolean.class);
 
     public static final String RAW = "raw";
     public static final String MATERIALIZED = "materialized";

@@ -10,6 +10,8 @@
 
 package com.cleanroommc.gradle;
 
+import com.cleanroommc.gradle.api.util.ModJar;
+
 import org.apache.commons.codec.digest.DigestUtils;
 import org.junit.jupiter.api.Test;
 
@@ -38,7 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class JarInJarBuildTest extends BaseFunctionalTest {
 
-    private static final String VERSION = "0.7.0-alpha";
+    private static final String VERSION = "0.8.0";
     private static final String OUTER = "build/libs/test-project-1.0.jar";
 
     private static Map<String, byte[]> classes(String... names) {
@@ -477,6 +479,26 @@ class JarInJarBuildTest extends BaseFunctionalTest {
     }
 
     @Test
+    void digestsTheJarAfterNesting() throws IOException {
+        module("lib", "1.0", jar(classes("net/test/lib/Lib"), Map.of()));
+        var resources = Files.createDirectories(this.projectDir.resolve("src/main/resources"));
+        Files.writeString(
+            resources.resolve("mod.json"),
+            "{\"id\": \"examplemod\", \"version\": \"${version}\", \"checkForTamper\": true}"
+        );
+        workspace("dependencies { jij 'net.test:lib:1.0' }");
+
+        this.project.runner(args("reobfJar")).build();
+        var outer = this.projectDir.resolve(OUTER);
+        try (var zip = new ZipFile(outer.toFile())) {
+            assertThat(zip.getEntry("META-INF/jij/net.test/lib-1.0.jar")).isNotNull();
+            try (var digest = zip.getInputStream(zip.getEntry(ModJar.DIGEST_FILE))) {
+                assertThat(new String(digest.readAllBytes(), StandardCharsets.UTF_8)).isEqualTo(ModJar.digest(outer));
+            }
+        }
+    }
+
+    @Test
     void marksDirectDependenciesOptionalInThePom() throws IOException {
         module("lib", "1.0", jar(classes("net/test/lib/Lib"), Map.of()));
         plainProject();
@@ -507,6 +529,20 @@ class JarInJarBuildTest extends BaseFunctionalTest {
 
         var failure = this.project.runner("help", "--offline").buildAndFail().getOutput();
         assertThat(failure).as(failure).contains("jij dependencies are only nested in userdev mode");
+    }
+
+    @Test
+    void failsOnOlderCleanroomVersions() throws IOException {
+        this.project.build("""
+                           dependencies {
+                               implementation cleanroom.userdev('0.7.17-alpha')
+                               jij 'net.test:lib:1.0'
+                           }
+                           """);
+
+        var args = this.project.userdevModuleArgs("0.7.17-alpha", "help", "--offline");
+        assertThat(this.project.runner(args).buildAndFail().getOutput())
+                .contains("Jar-in-Jar requires Cleanroom 0.8.0 or newer. Selected Cleanroom 0.7.17-alpha.");
     }
 
     /** Publishes {@code net.test:<artifact>:<version>} with the given jar and dependencies to the fixture repo. */

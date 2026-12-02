@@ -16,6 +16,7 @@ import com.cleanroommc.gradle.api.source.BundledVersionMetaValueSource;
 import com.cleanroommc.gradle.api.source.VersionMetaValueSource;
 import com.cleanroommc.gradle.api.userdev.UserdevDependency;
 import com.cleanroommc.gradle.api.util.EnumValues;
+import com.cleanroommc.gradle.env.UserDevTasks;
 
 import org.gradle.api.Action;
 import org.gradle.api.InvalidUserDataException;
@@ -43,6 +44,9 @@ public abstract class CleanroomExtension {
     private final JijExtension jij;
     private final Property<ProjectMode> mode;
     private final List<Action<? super ProjectMode>> modeActions = new ArrayList<>();
+    private final List<Action<? super StratumSpec>> descriptorActions = new ArrayList<>();
+
+    private StratumSpec descriptor;
 
     @Inject
     public CleanroomExtension(Project project, ObjectFactory objects) {
@@ -93,6 +97,13 @@ public abstract class CleanroomExtension {
         return new InvalidUserDataException(
             "The old cleanroom.userdev block was removed. Declare " +
                 "dependencies { implementation cleanroom.userdev('version') { accessTransformers.from(...) } } instead."
+        );
+    }
+
+    private static InvalidUserDataException strataAreProjects() {
+        return new InvalidUserDataException(
+            "A userdev project is a mod, which declares its mod.json with cleanroom.mod { }. A stratum holds no code, " +
+                "so it is a project of its own that uses cleanroom.stratum { } and no java plugin."
         );
     }
 
@@ -205,11 +216,79 @@ public abstract class CleanroomExtension {
 
     public abstract Property<UserdevDependency> getRegisteredUserdev();
 
+    /**
+     * Declares this userdev project's {@code mod.json}.
+     *
+     * @param action configures the members of {@code mod.json}
+     */
+    public void mod(Action<? super ModSpec> action) {
+        onModeSelected(selected -> {
+            if (selected != ProjectMode.USERDEV) {
+                throw new InvalidUserDataException(
+                    "cleanroom.mod { } declares a mod, which needs a userdev project. Declare " +
+                        "dependencies { implementation cleanroom.userdev('version') }."
+                );
+            }
+        });
+        if (this.descriptor == null) {
+            declare(this.project.getObjects().newInstance(ModSpec.class), action);
+        } else {
+            action.execute((ModSpec) this.descriptor);
+        }
+    }
+
+    /**
+     * Makes this project a stratum. With {@code id} set, the block also declares its {@code stratum.json}.
+     *
+     * @param action configures the members of {@code stratum.json}
+     */
+    public void stratum(Action<? super StratumSpec> action) {
+        if (this.mode.isPresent() && this.mode.get() == ProjectMode.USERDEV) {
+            throw strataAreProjects();
+        }
+        select(ProjectMode.STRATUM);
+        if (this.descriptor == null) {
+            declare(this.project.getObjects().newInstance(StratumSpec.class), action);
+        } else {
+            action.execute(this.descriptor);
+        }
+    }
+
+    public void stratum(String cleanroomVersion, Action<? super StratumSpec> action) {
+        stratum(action);
+        UserDevTasks.registerStratumRuns(this.project, this, cleanroomVersion);
+    }
+
+    /**
+     * Runs {@code action} once a {@code mod { }} or {@code stratum { }} block is used.
+     *
+     * @param action receives the block's spec, a {@link ModSpec} in a userdev project
+     */
+    public void onDescriptorDeclared(Action<? super StratumSpec> action) {
+        if (this.descriptor != null) {
+            action.execute(this.descriptor);
+            return;
+        }
+        this.descriptorActions.add(action);
+    }
+
+    private <T extends StratumSpec> void declare(T spec, Action<? super T> action) {
+        this.descriptor = spec;
+        action.execute(spec);
+        for (var pending : this.descriptorActions) {
+            pending.execute(spec);
+        }
+        this.descriptorActions.clear();
+    }
+
     private void select(ProjectMode selected) {
         if (this.mode.isPresent()) {
             var current = this.mode.get();
             if (current == selected) {
                 return;
+            }
+            if (current == ProjectMode.STRATUM && selected == ProjectMode.USERDEV) {
+                throw strataAreProjects();
             }
             throw new InvalidUserDataException(
                 "Cleanroom environment '" + current.name().toLowerCase(Locale.ROOT) +

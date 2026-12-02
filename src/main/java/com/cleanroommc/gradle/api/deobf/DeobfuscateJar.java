@@ -91,7 +91,9 @@ public abstract class DeobfuscateJar implements TransformAction<DeobfuscateJar.P
 
         getArtifactDependencies().forEach(libraries::add);
         Execs.rename(getExecOperations(), parameters.getRenamerClasspath(), input, mappings, output, libraries);
-        nested(input, outputs, baseName + "-deobf" + JarInJar.DEOBF_NESTED_SUFFIX + "/", mappings, libraries);
+        if (parameters.getJarInJar().get()) {
+            nested(input, outputs, baseName + "-deobf" + JarInJar.DEOBF_NESTED_SUFFIX + "/", mappings, libraries);
+        }
     }
 
     @Inject
@@ -164,6 +166,9 @@ public abstract class DeobfuscateJar implements TransformAction<DeobfuscateJar.P
 
         @Input
         Property<String> getJavaVendor();
+
+        @Input
+        Property<Boolean> getJarInJar();
 
     }
 

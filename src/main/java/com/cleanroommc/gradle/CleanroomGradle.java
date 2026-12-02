@@ -28,6 +28,7 @@ import com.cleanroommc.gradle.env.MCPTasks;
 import com.cleanroommc.gradle.env.MaintenanceTasks;
 import com.cleanroommc.gradle.env.McpMappings;
 import com.cleanroommc.gradle.env.RunRegistry;
+import com.cleanroommc.gradle.env.StratumTasks;
 import com.cleanroommc.gradle.env.ToolConfigs;
 import com.cleanroommc.gradle.env.UserDevTasks;
 import com.cleanroommc.gradle.env.VanillaTasks;
@@ -110,6 +111,10 @@ public abstract class CleanroomGradle implements Plugin<Project> {
         // afterwards, and the wiring that has to see every configuration, wait for evaluation.
         var deferred = new ArrayList<Action<Project>>();
         ext.onModeSelected(mode -> {
+            if (mode == ProjectMode.STRATUM) {
+                new StratumTasks(project, ext, coordinates, getProblems());
+                return;
+            }
             var vanillaTasks = new VanillaTasks(project, ext.getCaches(), ext.getMinecraft());
             var maintenanceTasks = new MaintenanceTasks(
                 project, ext.getCaches(), ext.getMappings(), vanillaTasks, pluginVersion
@@ -158,9 +163,7 @@ public abstract class CleanroomGradle implements Plugin<Project> {
                                 "The old cleanroom.mode, cleanroom.userdev.version and cleanroomUserdev contracts were removed."
                         );
                     }
-                    new UserDevTasks(
-                        project, ext.getCaches(), ext.getMinecraft(), ext.getRegisteredUserdev().get(), vanillaTasks
-                    );
+                    new UserDevTasks(project, ext, coordinates, ext.getRegisteredUserdev().get(), vanillaTasks);
                 }
                 // VANILLA adds nothing past the base task set
                 default -> { }

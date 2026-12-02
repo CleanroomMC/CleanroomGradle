@@ -10,12 +10,14 @@
 
 package com.cleanroommc.gradle.api.util;
 
+import org.gradle.api.GradleException;
 import org.gradle.api.problems.ProblemGroup;
 import org.gradle.api.problems.ProblemId;
 import org.gradle.api.problems.ProblemSpec;
 import org.gradle.api.problems.Problems;
 import org.gradle.api.problems.Severity;
 
+import java.util.List;
 import java.util.function.Consumer;
 
 /**
@@ -56,8 +58,49 @@ public final class CleanroomProblems {
     public static final ProblemId JIJ_SIDE = id("jij-side", "Nested jar is for the other side");
     public static final ProblemId JIJ_RANGE = id("jij-range", "Nested version outside its requested range");
     public static final ProblemId JIJ_UNNESTED = id("jij-unnested", "Dependency of a nested jar is not nested");
+    public static final ProblemId IGNORED_MANIFEST_ATTRIBUTE = id(
+        "ignored-manifest-attribute", "Manifest attribute ignored beside mod.json"
+    );
+    public static final ProblemId MOD_ENTRYPOINT = id("mod-entrypoint", "Invalid mod entrypoint");
+    public static final ProblemId DESCRIPTOR_VERSION = id("descriptor-version", "Unresolved descriptor version");
+    public static final ProblemId INVALID_DESCRIPTOR = id("invalid-descriptor", "Invalid mod or stratum descriptor");
+    public static final ProblemId DUPLICATE_DESCRIPTOR = id(
+        "duplicate-descriptor", "Descriptor declared in the buildscript and in the resources"
+    );
+    public static final ProblemId JAR_CONTENT = id("jar-content", "Mod or stratum jar content Cleanroom rejects");
+    public static final ProblemId STRATUM_PROJECT = id("stratum-project", "Invalid stratum project");
+
+    private static final String DESCRIPTORS_DOCS = "https://github.com/CleanroomMC/CleanroomGradle#mod-descriptors";
 
     private CleanroomProblems() { }
+
+    /**
+     * Reports every finding, then fails once, so one build shows them all.
+     *
+     * @param problems the Problems service to report to
+     * @param location the buildscript, where the jar's manifest and the descriptor blocks are set
+     * @param summary  the first line of the failure message
+     * @param findings every problem found, each reported on its own
+     */
+    public static RuntimeException failing(
+        Problems problems, String location, String summary, List<ModJar.Finding> findings) {
+        var reporter = problems.getReporter();
+        var created = findings.stream()
+            .map(finding -> reporter.create(
+                finding.id(),
+                spec -> spec.contextualLabel(finding.label())
+                    .details(finding.details())
+                    .solution(finding.solution())
+                    .documentedAt(DESCRIPTORS_DOCS)
+                    .fileLocation(location)
+            ))
+            .toList();
+        var message = new StringBuilder(summary);
+        for (var finding : findings) {
+            message.append("\n  - ").append(finding.label()).append(". ").append(finding.solution());
+        }
+        return reporter.throwing(new GradleException(message.toString()), created);
+    }
 
     public static RuntimeException throwing(
         Problems problems, Throwable failure, ProblemId id, String details, String solution) {

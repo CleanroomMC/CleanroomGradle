@@ -25,6 +25,7 @@ import org.gradle.api.artifacts.type.ArtifactTypeDefinition;
 import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.plugins.JavaPluginExtension;
 import org.gradle.api.problems.Problems;
+import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.SourceSet;
 
 import net.minecraftforge.renamer.gradle.RenameJar;
@@ -46,10 +47,8 @@ public abstract class DeobfExtension {
 
         var dependencies = project.getDependencies();
         dependencies.getArtifactTypes()
-            .named(
-                ArtifactTypeDefinition.JAR_TYPE,
-                type -> type.getAttributes().attribute(DeobfAttributes.DEOBFUSCATED, DeobfAttributes.NONE)
-            );
+            .matching(type -> type.getName().equals(ArtifactTypeDefinition.JAR_TYPE))
+            .configureEach(type -> type.getAttributes().attribute(DeobfAttributes.DEOBFUSCATED, DeobfAttributes.NONE));
         dependencies.getExtensions()
             .create(
                 "deobf", DeobfHandler.class, dependencies, project.getConfigurations(), objects,
@@ -82,6 +81,7 @@ public abstract class DeobfExtension {
             parameters.getRenamerClasspath().from(getRenamerClasspath());
             parameters.getJavaLanguageVersion().set(Runtime.version().feature());
             parameters.getJavaVendor().set(System.getProperty("java.vendor"));
+            parameters.getJarInJar().set(getJarInJar().convention(false));
         });
 
         dependencies.registerTransform(ExtractUserdevDeobfInputs.class, spec -> {
@@ -130,6 +130,8 @@ public abstract class DeobfExtension {
     public abstract ConfigurableFileCollection getMappings();
 
     public abstract ConfigurableFileCollection getSrgLibraries();
+
+    public abstract Property<Boolean> getJarInJar();
 
     public void useUserdev(Configuration userdev) {
         getUserdevInputs().from(

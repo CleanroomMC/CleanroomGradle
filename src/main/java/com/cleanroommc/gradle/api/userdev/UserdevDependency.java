@@ -14,6 +14,7 @@ import com.cleanroommc.gradle.api.schema.UserdevConfig;
 import com.cleanroommc.gradle.api.source.UserdevConfigValueSource;
 import com.cleanroommc.gradle.api.util.dist.Repository;
 
+import org.gradle.api.InvalidUserDataException;
 import org.gradle.api.Project;
 import org.gradle.api.artifacts.Configuration;
 import org.gradle.api.artifacts.ExternalModuleDependency;
@@ -106,6 +107,18 @@ public final class UserdevDependency implements ProviderConvertible<ExternalModu
 
     public Provider<UserdevConfig> getConfig() {
         return this.config;
+    }
+
+    public Provider<Boolean> supportsBedrock() {
+        return this.config.map(config -> JarInJar.compareVersions(config.loader().version().split("[-+]", 2)[0],
+                "0.8.0") >= 0);
+    }
+
+    public void requireBedrock(String feature) {
+        if (!supportsBedrock().get()) {
+            throw new InvalidUserDataException(feature + " requires Cleanroom 0.8.0 or newer. Selected Cleanroom "
+                            + this.config.get().loader().version() + ".");
+        }
     }
 
     public Provider<String> getMinecraftVersion() {

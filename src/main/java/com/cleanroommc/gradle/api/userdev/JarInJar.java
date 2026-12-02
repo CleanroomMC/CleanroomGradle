@@ -87,6 +87,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.concurrent.Callable;
 import java.util.jar.Attributes;
 import java.util.jar.Manifest;
 import java.util.regex.Pattern;
@@ -137,8 +138,15 @@ public final class JarInJar {
     private final Planner planner;
     private final Provider<Reports> reports;
     private final NamedDomainObjectProvider<Configuration> runtime;
+    private final Provider<Boolean> enabled;
 
     public JarInJar(Project project, JijExtension extension, Provider<ResolvedComponentResult> userdevGraph) {
+        this(project, extension, userdevGraph, project.provider(() -> true));
+    }
+
+    public JarInJar(Project project, JijExtension extension, Provider<ResolvedComponentResult> userdevGraph,
+            Provider<Boolean> enabled) {
+        this.enabled = enabled;
         var configurations = project.getConfigurations();
         var jij = configurations.named(CONFIGURATION);
         var runtime = configurations.named(JavaPlugin.RUNTIME_CLASSPATH_CONFIGURATION_NAME);
@@ -1061,14 +1069,25 @@ public final class JarInJar {
      */
     public void nestInto(Task task, Provider<RegularFile> output, FileCollection mcpToSrg) {
         var planner = this.planner.withMappings(mcpToSrg);
+        var enabled = this.enabled;
+        var classpath = this.classpath;
         task.usesService(this.reports);
         // With the jars' contents, these decide each entry's path and metadata, so a cache hit cannot restore a stale jar
-        task.getInputs().files(this.classpath).withPropertyName("jijClasspath");
-        task.getInputs().property("jijGraph", planner.root.map(JarInJar::describe));
-        task.getInputs().property("jijFileIdentities", planner.fileIdentities);
-        task.getInputs().property("jijRequester", planner.requester);
-        task.getInputs().property("jijGameModules", planner.gameModules);
-        task.doLast("nestJars", _ -> nest(output.get().getAsFile(), planner.plan(), planner.problems()));
+        task.getInputs()
+            .files((Callable<Object>) () -> enabled.get() ? classpath : List.of())
+            .withPropertyName("jijClasspath");
+        task.getInputs().property("jijEnabled", enabled);
+        task.getInputs().property("jijGraph", enabled.map(active -> active ? describe(planner.root.get()) : ""));
+        task.getInputs()
+                .property("jijFileIdentities", enabled.map(active -> active ? planner.fileIdentities.get() : Map.of()));
+        task.getInputs().property("jijRequester", enabled.map(active -> active ? planner.requester.get() : ""));
+        task.getInputs()
+                .property("jijGameModules", enabled.map(active -> active ? planner.gameModules.get() : List.of()));
+        task.doLast("nestJars", _ -> {
+            if (enabled.get()) {
+                nest(output.get().getAsFile(), planner.plan(), planner.problems());
+            }
+        });
     }
 
     /**
@@ -1087,10 +1106,16 @@ public final class JarInJar {
         var runtime = this.runtime.get().getIncoming().getArtifacts();
         var parent = sourceSet.map(value -> value.getOutput().getClassesDirs().getFiles().iterator().next());
         var path = listFile.map(file -> file.getAsFile().getAbsolutePath());
+        var enabled = this.enabled;
+        var classpath = this.classpath;
         task.usesService(this.reports);
-        task.dependsOn(this.classpath, mcpToSrg);
-        task.getJvmArgumentProviders().add(() -> List.of("-D" + DEV_LIST_PROPERTY + "=" + path.get()));
+        task.dependsOn((Callable<Object>) () -> enabled.get() ? List.of(classpath, mcpToSrg) : List.of());
+        task.getJvmArgumentProviders()
+                .add(() -> enabled.get() ? List.of("-D" + DEV_LIST_PROPERTY + "=" + path.get()) : List.of());
         task.doFirst("writeJijList", t -> {
+            if (!enabled.get()) {
+                return;
+            }
             var resolved = planner.plan();
             report(resolved.warnings(), planner.problems());
             writeDevList(listFile.get().getAsFile(), resolved, runtime.getArtifacts(), parent.get(), ((JavaExec) t).getClasspath());

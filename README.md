@@ -52,6 +52,8 @@ dependencies {
 }
 ```
 
+A stratum project is selected by `cleanroom.stratum { }`. See [Strata](#strata).
+
 ## Configuration
 
 ```groovy
@@ -155,7 +157,7 @@ cleanroom {
 
 | Runs                                                                                   | Availability                                      |
 |----------------------------------------------------------------------------------------|---------------------------------------------------|
-| `client`, `server`                                                                     | Userdev mode                                      |
+| `client`, `server`                                                                     | Userdev mode and strata that declare a Cleanroom version |
 | `vanillaClient`, `vanillaServer`                                                       | Any selected project mode                         |
 | `cleanroomClient`, `cleanroomServer`, `cleanroomNsightClient`                          | Loader mode                                       |
 | `srgClient`, `srgServer`, `reobfSrgClient`, `reobfSrgServer`, `mcpClient`, `mcpServer` | Loader mode with `loader.intermediateRuns = true` |
@@ -211,6 +213,98 @@ publishing {
 }
 ```
 
+## Mod Descriptors
+
+Cleanroom 0.8.0+ reads `mod.json` at the root of a mod jar. Write it by hand in the main resources, or declare it in the buildscript:
+
+```groovy
+cleanroom {
+    mod {
+        id = 'modid'
+        name = 'Example Mod'
+        summary = 'Example Mod.'
+        license = 'LGPL-3.0-only'
+        author 'CleanroomMC'
+        author('CleanroomMC') { role = 'Owner' }
+        links.put 'issues', 'https://github.com/example/modid/issues'
+        requires 'jei', '[4.16,)'
+        optional('jei') { version = '[4.16,)'; side = 'client' }
+        mixins.add 'mixins.modid.json'
+        checkForTamper = true
+        custom.put 'othermod:tab', [icon: 'minecraft:stone']
+    }
+}
+```
+
+- `writeModDescriptor` writes the file into the main resources. Unset members are left out.
+- `version` defaults to the project version.
+- `accessTransformers` defaults to the userdev `accessTransformers` files that sit at `META-INF/<name>` in the main resources.
+- The block and a hand-written `mod.json` together fail the build.
+- A hand-written `mod.json` or `stratum.json` at the resources root has `${version}` replaced with the project version. Nothing else is expanded, and `mcmod.info` is untouched.
+
+`jar` fails with a report for each problem Cleanroom would have with the jar at launch:
+
+| Problem | Fix |
+|---|---|
+| Two concrete classes implement one of `Mod`, `ClientMod`, `ServerMod`, `Primer` | Keep one, make the others abstract |
+| One class implements two of them | One class per interface |
+| A class implements one and the jar has no `mod.json` | Add `mod.json` |
+| The jar holds `mod.json` and `stratum.json` | Remove `stratum.json` |
+| `mod.json` sets `primer` and no class implements `Primer` | Add the `Primer`, or remove `primer` |
+| `ModType`, `FMLAT` or `MixinConfigs` in the manifest beside `mod.json` | Move ATs to `"accessTransformers"` and Mixin configs to `"mixins"`. Cleanroom ignores all three for a Cleanroom mod |
+| `version` still holds `${`, or is `unspecified` | Use `${version}`, and set the project version |
+| A value Cleanroom rejects, such as a bad `id`, a member of the wrong type, an unknown `side` or `kind`, a bare version range, an unnamespaced `custom` key or an `instance` path outside the game directory | As the report says |
+
+`reobfJar` renames the access transformers that `mod.json` lists to SRG names, or those `FMLAT` lists in a jar without `mod.json`.
+
+### checkForTamper
+
+With `"checkForTamper": true`, `reobfJar` writes `META-INF/cleanroom.digest` last. Cleanroom marks the mod as modified when the jar's content no longer matches it.
+
+- The MCP jar gets no digest, since Cleanroom skips the check in development.
+- A later `reobfJar.doLast`, or any step that rewrites the jar afterwards such as signing, leaves the digest stale, and the mod then reads as modified.
+
+## Strata
+
+A stratum is a jar of data and assets with `stratum.json` for Cleanroom 0.8.0+. It is a project of its own, without the `java` plugin:
+
+```groovy
+plugins {
+    id 'com.cleanroommc.cleanroomgradle'
+}
+
+version = '1.0.0'
+
+cleanroom {
+    stratum('0.8.0') {
+        id = 'examplepack'
+        name = 'Example Pack'
+        priority = 10
+    }
+}
+```
+
+```
+src/main/resources/
+    data/examplepack/recipes/...
+    assets/examplepack/textures/...
+```
+
+- `gradlew build` packs `src/main/resources` and `stratum.json` into `build/libs/<archivesName>-<version>.jar`.
+- `gradlew runClient` and `gradlew runServer` launch the selected Cleanroom version with the built pack on the classpath. Use `stratum { }` if you only need to build the pack.
+- Without `id`, the block only selects the mode, and `src/main/resources/stratum.json` has to exist.
+- The block takes the members of `cleanroom.mod { }` that a stratum allows: `id`, `version`, `name`, `summary`, `description`, `license`, `author`, `contributor`, `credits`, `links`, `art`, `requires`, `optional`, `conflicts`, `before`, `after`, `provides`, `priority`, `compatibleSince { saves }` and `custom`.
+- `jar` fails when the jar holds no `stratum.json`, holds `mod.json` or a `.class` file, or has an unresolved `version`.
+- Applying the `java` plugin fails, and so does `cleanroom.stratum { }` in a userdev project.
+
+A userdev project runs with the stratum through a project dependency:
+
+```groovy
+dependencies {
+    runtimeOnly project(':examplepack')
+}
+```
+
 ## Mixin Refmap
 
 Name the refmap in `gradle.properties` to have one generated for the main source set:
@@ -247,7 +341,7 @@ Kotlin DSL cannot see `deobf(...)` as a bare function inside a `dependencies` bl
 
 ## Jar-in-Jar
 
-In userdev mode, declare libraries on `jij` to nest them, with their runtime dependencies, into `reobfJar` output:
+In userdev mode with Cleanroom 0.8.0+, declare libraries on `jij` to nest them, with their runtime dependencies, into `reobfJar` output:
 
 ```groovy
 dependencies {

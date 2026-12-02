@@ -26,6 +26,10 @@ public enum ProjectMode {
     /**
      * Mod workspace backed by a Cleanroom userdev artifact.
      */
-    USERDEV
+    USERDEV,
+    /**
+     * Data and assets packed with {@code stratum.json}, with optional Cleanroom runs.
+     */
+    STRATUM
 
 }

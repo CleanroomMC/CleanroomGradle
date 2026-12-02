@@ -149,7 +149,10 @@ final class UserdevFixture {
             UserdevConfig.meta(UserdevConfig.SRG2MCP),
             spec.srgToMcp == null ? tsrg() : spec.srgToMcp.getBytes(StandardCharsets.UTF_8)
         );
-        entries.put(UserdevConfig.meta(UserdevConfig.MCP2SRG), tsrg());
+        entries.put(
+            UserdevConfig.meta(UserdevConfig.MCP2SRG),
+            spec.mcpToSrg == null ? tsrg() : spec.mcpToSrg.getBytes(StandardCharsets.UTF_8)
+        );
         entries.put(UserdevConfig.meta(UserdevConfig.ACCESS), new byte[0]);
         entries.put(UserdevConfig.meta(UserdevConfig.CONSTRUCTORS), new byte[0]);
         entries.put(UserdevConfig.meta(UserdevConfig.EXCEPTIONS), new byte[0]);
@@ -466,6 +469,7 @@ final class UserdevFixture {
         String clientSha1;
         String omit = "";
         String srgToMcp;
+        String mcpToSrg;
         Map<String, byte[]> loaderClasses = new LinkedHashMap<>();
         Map<String, String> loaderSources = new LinkedHashMap<>();
         String hiddenAnnotation;

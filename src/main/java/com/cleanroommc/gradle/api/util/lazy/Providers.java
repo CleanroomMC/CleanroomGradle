@@ -24,7 +24,10 @@ public final class Providers {
     private Providers() { }
 
     public static Provider<JavaLanguageVersion> targetJavaVersion(Project project) {
-        return project.getExtensions().getByType(JavaPluginExtension.class).getToolchain().getLanguageVersion();
+        var java = project.getExtensions().findByType(JavaPluginExtension.class);
+        return java == null
+            ? project.provider(() -> JavaLanguageVersion.of(Runtime.version().feature()))
+            : java.getToolchain().getLanguageVersion();
     }
 
     public static Provider<Integer> targetJavaMajor(Project project) {

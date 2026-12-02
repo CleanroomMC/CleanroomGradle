@@ -50,7 +50,14 @@ public final class JarFixture {
         return writer.toByteArray();
     }
 
-    /** A class whose only method makes one static call. */
+    /**
+     * A class whose only method makes one static call.
+     *
+     * @param name       the class's internal name
+     * @param owner      the internal name of the class called
+     * @param method     the name of the method called
+     * @param descriptor the descriptor of the method called
+     */
     public static byte[] calling(String name, String owner, String method, String descriptor) {
         var writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         writer.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, name, null, "java/lang/Object", null);
