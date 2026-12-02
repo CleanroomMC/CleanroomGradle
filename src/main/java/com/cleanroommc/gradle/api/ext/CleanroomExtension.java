@@ -40,6 +40,7 @@ public abstract class CleanroomExtension {
     private final MappingsExtension mappings;
     private final PatchesExtension patches;
     private final LoaderExtension loader;
+    private final JijExtension jij;
     private final Property<ProjectMode> mode;
     private final List<Action<? super ProjectMode>> modeActions = new ArrayList<>();
 
@@ -51,6 +52,7 @@ public abstract class CleanroomExtension {
         this.mappings = objects.newInstance(MappingsExtension.class);
         this.patches = objects.newInstance(PatchesExtension.class);
         this.loader = objects.newInstance(LoaderExtension.class);
+        this.jij = objects.newInstance(JijExtension.class, project);
         this.mode = objects.property(ProjectMode.class);
 
         final var providers = project.getProviders();
@@ -153,6 +155,10 @@ public abstract class CleanroomExtension {
         return loader;
     }
 
+    public JijExtension getJij() {
+        return jij;
+    }
+
     public void caches(Action<CachesExtension> action) {
         action.execute(caches);
     }
@@ -171,6 +177,10 @@ public abstract class CleanroomExtension {
 
     public void loader(Action<LoaderExtension> action) {
         action.execute(loader);
+    }
+
+    public void jij(Action<JijExtension> action) {
+        action.execute(jij);
     }
 
     public UserdevDependency userdev(String version) {

@@ -11,6 +11,7 @@
 package com.cleanroommc.gradle.env;
 
 import com.cleanroommc.gradle.api.ext.CachesExtension;
+import com.cleanroommc.gradle.api.ext.CleanroomExtension;
 import com.cleanroommc.gradle.api.ext.DeobfExtension;
 import com.cleanroommc.gradle.api.ext.MinecraftExtension;
 import com.cleanroommc.gradle.api.schema.UserdevConfig;
@@ -18,6 +19,7 @@ import com.cleanroommc.gradle.api.task.Tasks;
 import com.cleanroommc.gradle.api.task.mc.RunMinecraft;
 import com.cleanroommc.gradle.api.task.userdev.ExtractUserdevFile;
 import com.cleanroommc.gradle.api.userdev.AccessTransformers;
+import com.cleanroommc.gradle.api.userdev.JarInJar;
 import com.cleanroommc.gradle.api.userdev.MaterializeUserdevClasses;
 import com.cleanroommc.gradle.api.userdev.MaterializeUserdevSources;
 import com.cleanroommc.gradle.api.userdev.PrepareUserdev;
@@ -50,6 +52,7 @@ import org.gradle.api.attributes.Category;
 import org.gradle.api.attributes.DocsType;
 import org.gradle.api.attributes.LibraryElements;
 import org.gradle.api.attributes.Usage;
+import org.gradle.api.component.AdhocComponentWithVariants;
 import org.gradle.api.file.Directory;
 import org.gradle.api.file.FileCollection;
 import org.gradle.api.file.RegularFileProperty;
@@ -191,6 +194,42 @@ public final class UserDevTasks {
         });
         project.getTasks().named("assemble").configure(task -> task.dependsOn(this.reobfJar));
 
+        var userdevGraph = project.getConfigurations()
+            .named(HIERARCHY_CONFIGURATION)
+            .flatMap(value -> value.getIncoming().getResolutionResult().getRootComponent());
+        var jij = new JarInJar(project, CleanroomExtension.get(project).getJij(), userdevGraph);
+        this.reobfJar.configure(task -> jij.nestInto(task, task.getOutput(), task.getMap()));
+        project.getDependencies().getAttributesSchema().attribute(UserdevAttributes.MAPPINGS, strategy -> {
+            strategy.getCompatibilityRules().add(UserdevAttributes.SrgAcceptsMcp.class);
+            strategy.getDisambiguationRules().add(UserdevAttributes.PreferMcp.class);
+        });
+        var runtimeElements = project.getConfigurations().named(JavaPlugin.RUNTIME_ELEMENTS_CONFIGURATION_NAME);
+        runtimeElements.configure(configuration -> {
+            configuration.getAttributes().attribute(UserdevAttributes.MAPPINGS, UserdevAttributes.MCP);
+            configuration.getOutgoing().getVariants().create(UserdevAttributes.SRG, variant -> {
+                variant.artifact(this.reobfJar);
+                variant.getAttributes().attribute(UserdevAttributes.MAPPINGS, UserdevAttributes.SRG);
+            });
+        });
+        // Left out of the publication, whose SRG jar would clash with the main artifact, so it serves project dependencies only
+        project.getComponents()
+            .named("java", AdhocComponentWithVariants.class)
+            .configure(component -> component.withVariantsFromConfiguration(runtimeElements.get(), details -> {
+                if (UserdevAttributes.SRG.equals(details.getConfigurationVariant().getName())) {
+                    details.skip();
+                }
+            }));
+        sourceSets.configureEach(sourceSet -> {
+            for (var name : List.of(
+                sourceSet.getCompileClasspathConfigurationName(), sourceSet.getRuntimeClasspathConfigurationName()
+            )) {
+                project.getConfigurations()
+                    .named(name)
+                    .configure(configuration -> JarInJar.pin(project, configuration, userdevGraph));
+            }
+        });
+        jij.classpath.configure(configuration -> JarInJar.pin(project, configuration, userdevGraph));
+
         var refmap = Property.USERDEV_REFMAP.value(project.getProviders()).filter(name -> !name.isBlank());
         if (refmap.isPresent()) {
             var graph = project.getConfigurations().named(HIERARCHY_CONFIGURATION);
@@ -228,12 +267,14 @@ public final class UserDevTasks {
         var client = config.map(value -> value.runs().client());
         var server = config.map(value -> value.runs().server());
         var srgToMcp = this.extractSrgToMcp.flatMap(ExtractUserdevFile::getOutput);
+        var mcpToSrgFile = project.files(this.extractMcpToSrg.flatMap(ExtractUserdevFile::getOutput));
 
         RunRegistry.configure(project, this.runClient, task -> {
             task.setGroup(RUNS_GROUP);
             task.dependsOn(main.map(SourceSet::getClassesTaskName), vanilla.downloadAssets);
             configureRun(task, Side.CLIENT, userdev, caches, minecraft, offline, runDirectory.dir("client"), natives);
             task.classpath(runtimeClasspath, this.clientExtra, this.natives);
+            jij.listForRun(task, main, caches.getLocalDirectory().file("jij/" + task.getName() + ".mf"), mcpToSrgFile);
             MinecraftRuns.fml(task, true, client.map(UserdevConfig.Run::launchClass), client.map(UserdevConfig.Run::tweakClass), client.map(UserdevConfig.Run::jvmArgs), srgToMcp);
         });
         RunRegistry.configure(project, this.runServer, task -> {
@@ -241,6 +282,7 @@ public final class UserDevTasks {
             task.dependsOn(main.map(SourceSet::getClassesTaskName));
             configureRun(task, Side.SERVER, userdev, caches, minecraft, offline, runDirectory.dir("server"), natives);
             task.classpath(runtimeClasspath, this.serverExtra, this.natives);
+            jij.listForRun(task, main, caches.getLocalDirectory().file("jij/" + task.getName() + ".mf"), mcpToSrgFile);
             MinecraftRuns.fml(task, false, server.map(UserdevConfig.Run::launchClass), server.map(UserdevConfig.Run::tweakClass), server.map(UserdevConfig.Run::jvmArgs), srgToMcp);
         });
 

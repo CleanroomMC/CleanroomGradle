@@ -21,6 +21,7 @@ public final class UserdevAttributes {
     public static final Attribute<String> STAGE = Attribute.of("com.cleanroommc.userdev.stage", String.class);
     public static final Attribute<String> ROLE = Attribute.of("com.cleanroommc.userdev.role", String.class);
     public static final Attribute<String> VISIBILITY = Attribute.of("com.cleanroommc.userdev.visibility", String.class);
+    public static final Attribute<String> MAPPINGS = Attribute.of("com.cleanroommc.mappings", String.class);
 
     public static final String RAW = "raw";
     public static final String MATERIALIZED = "materialized";
@@ -33,6 +34,8 @@ public final class UserdevAttributes {
     public static final String COMPILE = "compile";
     public static final String RUNTIME = "runtime";
     public static final String ANY = "any";
+    public static final String SRG = "srg";
+    public static final String MCP = "mcp";
 
     /** Artifact type of the directory {@link PrepareUserdev} produces. */
     public static final String PREPARED_TYPE = "cleanroom-userdev-prepared";
@@ -58,6 +61,28 @@ public final class UserdevAttributes {
         public void execute(CompatibilityCheckDetails<String> details) {
             if (ANY.equals(details.getProducerValue())) {
                 details.compatible();
+            }
+        }
+
+    }
+
+    public abstract static class SrgAcceptsMcp implements AttributeCompatibilityRule<String> {
+
+        @Override
+        public void execute(CompatibilityCheckDetails<String> details) {
+            if (SRG.equals(details.getConsumerValue()) && MCP.equals(details.getProducerValue())) {
+                details.compatible();
+            }
+        }
+
+    }
+
+    public abstract static class PreferMcp implements AttributeDisambiguationRule<String> {
+
+        @Override
+        public void execute(MultipleCandidatesDetails<String> details) {
+            if (details.getConsumerValue() == null && details.getCandidateValues().contains(MCP)) {
+                details.closestMatch(MCP);
             }
         }
 

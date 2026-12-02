@@ -245,6 +245,35 @@ Use a runtime or test configuration instead, such as `runtimeOnly`.
 
 Kotlin DSL cannot see `deobf(...)` as a bare function inside a `dependencies` block. Use `cleanroom.deobf(...)` there instead.
 
+## Jar-in-Jar
+
+In userdev mode, declare libraries on `jij` to nest them, with their runtime dependencies, into `reobfJar` output:
+
+```groovy
+dependencies {
+    jij project(':api')
+    jij cleanroom.jij.file('libs/x.jar', 'com.foo:x:1.2')
+    jij deobf('net.test:library:1.0') // nests the SRG jar, compiles against MCP
+}
+
+cleanroom {
+    jij {
+        acknowledgeAgent 'org.foo:profiler'
+        acknowledgeSystemLoader 'org.foo:legacy'
+    }
+}
+```
+
+- `jij` also puts the library on the compile and runtime classpaths.
+- Each jar nests byte-identical at `META-INF/jij/<group>/<name>-<version>[-<classifier>].jar`, beside a `.meta` metadata file holding its identity, the version range it accepts and what required it.
+- Only libraries nest. Mods, Forge mods, coremods and tweakers fail the build when declared, and are skipped with a warning when reached transitively. Declare those on `compileOnly` or `runtimeOnly` and require them in `mod.json`.
+- Libraries Cleanroom ships fail the build when declared. Every classpath is pinned to Cleanroom's versions, so shade and relocate with Shadow when the mod needs another one.
+- A plain jar with no `Maven-Artifact` in its manifest needs coordinates from `cleanroom.jij.file`.
+- A userdev subproject nests its `reobfJar` output.
+- `runClient` and `runServer` hand the same jars to Bedrock as nested sources of the mod.
+- The POM marks directly declared `jij` dependencies optional.
+- `gradlew dependencies --configuration jijClasspath` shows the graph that is nested.
+
 
 ## Toolchain
 

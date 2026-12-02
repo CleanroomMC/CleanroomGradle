@@ -37,6 +37,25 @@ public final class CleanroomProblems {
     public static final ProblemId DEOBF_ON_COMPILE_CLASSPATH = id(
         "deobf-on-compile-classpath", "Deobfuscated dependency on a compile classpath"
     );
+    public static final ProblemId JIJ_OUTSIDE_USERDEV = id("jij-outside-userdev", "Jar-in-Jar outside userdev mode");
+    public static final ProblemId JIJ_NOT_LIBRARY = id("jij-not-library", "Jar-in-Jar declaration is not a library");
+    public static final ProblemId JIJ_GAME_LIBRARY = id(
+        "jij-game-library", "Jar-in-Jar declaration ships with Cleanroom"
+    );
+    public static final ProblemId JIJ_AGENT = id("jij-agent", "Nested Java agent");
+    public static final ProblemId JIJ_SYSTEM_LOADER = id(
+        "jij-system-loader", "Nested jar uses the system class loader"
+    );
+    public static final ProblemId JIJ_IDENTITY = id("jij-identity", "Nested jar without a valid identity");
+    public static final ProblemId JIJ_CLASH = id("jij-clash", "Nested jars share an entry or identity");
+    public static final ProblemId JIJ_NOT_JAR = id("jij-not-jar", "Jar-in-Jar artifact is not a jar");
+    public static final ProblemId JIJ_SHADED = id("jij-shaded", "Nested jar is also shaded");
+    public static final ProblemId JIJ_OVERLAP = id("jij-overlap", "Nested jars share classes");
+    public static final ProblemId JIJ_MCP_NAMED = id("jij-mcp-named", "Nested jar is MCP-named");
+    public static final ProblemId JIJ_DEOBF_FILES = id("jij-deobf-files", "Jar-in-Jar of deobfuscated files");
+    public static final ProblemId JIJ_SIDE = id("jij-side", "Nested jar is for the other side");
+    public static final ProblemId JIJ_RANGE = id("jij-range", "Nested version outside its requested range");
+    public static final ProblemId JIJ_UNNESTED = id("jij-unnested", "Dependency of a nested jar is not nested");
 
     private CleanroomProblems() { }
 
@@ -51,6 +70,10 @@ public final class CleanroomProblems {
             spec.severity(Severity.ERROR).stackLocation();
             configure.accept(spec);
         });
+    }
+
+    public static void warning(Problems problems, ProblemId id, String details, String solution) {
+        problems.getReporter().report(id, spec -> spec.severity(Severity.WARNING).details(details).solution(solution));
     }
 
     private static ProblemId id(String name, String displayName) {
