@@ -255,12 +255,10 @@ public final class UserDevTasks {
         sourceSets.configureEach(sourceSet -> {
             for (var name : List.of(sourceSet.getCompileClasspathConfigurationName(),
                     sourceSet.getRuntimeClasspathConfigurationName())) {
-                project.getConfigurations()
-                        .named(name)
-                        .configure(configuration -> {
-                            configuration.getAttributes().attributeProvider(UserdevAttributes.STRATA, bedrock);
-                            JarInJar.pin(project, configuration, userdevGraph);
-                        });
+                project.getConfigurations().named(name).configure(configuration -> {
+                    configuration.getAttributes().attributeProvider(UserdevAttributes.STRATA, bedrock);
+                    JarInJar.pin(project, configuration, userdevGraph);
+                });
             }
         });
         jij.classpath.configure(configuration -> JarInJar.pin(project, configuration, userdevGraph));
@@ -332,8 +330,7 @@ public final class UserDevTasks {
         var mcpToSrgFile = project.files(this.extractMcpToSrg.flatMap(ExtractUserdevFile::getOutput));
         Action<RunMinecraft> modRun = task -> {
             task.dependsOn(main.map(SourceSet::getClassesTaskName));
-            jij.listForRun(task, main, caches.getLocalDirectory().file("jij/" + task.getName() + ".mf"),
-                    mcpToSrgFile);
+            jij.listForRun(task, main, caches.getLocalDirectory().file("jij/" + task.getName() + ".mf"), mcpToSrgFile);
         };
         this.runClient = registerRun(project, cleanroom, userdev, vanilla, Side.CLIENT, srgToMcp,
                 project.files(runtimeClasspath, this.clientExtra, this.natives), modRun);
@@ -464,44 +461,9 @@ public final class UserDevTasks {
         for (var side : Side.values()) {
             var extra = sideConfiguration(project, userdev,
                     side.isClient() ? UserdevAttributes.CLIENT_EXTRA : UserdevAttributes.SERVER_EXTRA);
-            registerRun(project, cleanroom, userdev, vanilla, side, mappings,
-                    project.files(game, jar, extra, natives), _ -> { });
+            registerRun(project, cleanroom, userdev, vanilla, side, mappings, project.files(game, jar, extra, natives),
+                    _ -> { });
         }
-    }
-
-    private static TaskProvider<ExtractUserdevFile> extractMappings(Project project, CachesExtension caches,
-            UserdevDependency userdev, String taskName, String output, Provider<String> entry) {
-        var extract = Tasks.register(project, taskName, ExtractUserdevFile.class);
-        extract.configure(task -> {
-            task.getUserdevArtifact().set(userdev.getRawArtifact());
-            task.getEntryPath().set(entry);
-            task.getOutput().set(caches.getLocalDirectory().file("userdev/" + output));
-        });
-        return extract;
-    }
-
-    private static TaskProvider<RunMinecraft> registerRun(Project project, CleanroomExtension cleanroom,
-            UserdevDependency userdev, VanillaTasks vanilla, Side side, Provider<?> srgToMcp, FileCollection classpath,
-            Action<RunMinecraft> configure) {
-        var client = side.isClient();
-        var run = RunRegistry.register(project, client ? "runClient" : "runServer", RunMinecraft.class);
-        var config = userdev.getConfig().map(value -> client ? value.runs().client() : value.runs().server());
-        var offline = project.getGradle().getStartParameter().isOffline();
-        var directory = project.getLayout().getProjectDirectory().dir(client ? "run/client" : "run/server");
-        var natives = vanilla.extractNatives.map(Copy::getDestinationDir);
-        RunRegistry.configure(project, run, task -> {
-            task.setGroup(RUNS_GROUP);
-            if (client) {
-                task.dependsOn(vanilla.downloadAssets);
-            }
-            configureRun(task, side, userdev, cleanroom.getCaches(), cleanroom.getMinecraft(), offline, directory,
-                    natives);
-            task.classpath(classpath);
-            configure.execute(task);
-            MinecraftRuns.fml(task, client, config.map(UserdevConfig.Run::launchClass),
-                    config.map(UserdevConfig.Run::tweakClass), config.map(UserdevConfig.Run::jvmArgs), srgToMcp);
-        });
-        return run;
     }
 
     public static void registerTransforms(Project project, UserdevDependency userdev, CachesExtension caches,
@@ -595,6 +557,41 @@ public final class UserDevTasks {
             transform.getTo().attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, UserdevAttributes.SRG_TYPE);
             transform.getParameters().getFile().set(PrepareUserdev.MINECRAFT_SRG);
         });
+    }
+
+    private static TaskProvider<ExtractUserdevFile> extractMappings(Project project, CachesExtension caches,
+            UserdevDependency userdev, String taskName, String output, Provider<String> entry) {
+        var extract = Tasks.register(project, taskName, ExtractUserdevFile.class);
+        extract.configure(task -> {
+            task.getUserdevArtifact().set(userdev.getRawArtifact());
+            task.getEntryPath().set(entry);
+            task.getOutput().set(caches.getLocalDirectory().file("userdev/" + output));
+        });
+        return extract;
+    }
+
+    private static TaskProvider<RunMinecraft> registerRun(Project project, CleanroomExtension cleanroom,
+            UserdevDependency userdev, VanillaTasks vanilla, Side side, Provider<?> srgToMcp, FileCollection classpath,
+            Action<RunMinecraft> configure) {
+        var client = side.isClient();
+        var run = RunRegistry.register(project, client ? "runClient" : "runServer", RunMinecraft.class);
+        var config = userdev.getConfig().map(value -> client ? value.runs().client() : value.runs().server());
+        var offline = project.getGradle().getStartParameter().isOffline();
+        var directory = project.getLayout().getProjectDirectory().dir(client ? "run/client" : "run/server");
+        var natives = vanilla.extractNatives.map(Copy::getDestinationDir);
+        RunRegistry.configure(project, run, task -> {
+            task.setGroup(RUNS_GROUP);
+            if (client) {
+                task.dependsOn(vanilla.downloadAssets);
+            }
+            configureRun(task, side, userdev, cleanroom.getCaches(), cleanroom.getMinecraft(), offline, directory,
+                    natives);
+            task.classpath(classpath);
+            configure.execute(task);
+            MinecraftRuns.fml(task, client, config.map(UserdevConfig.Run::launchClass),
+                    config.map(UserdevConfig.Run::tweakClass), config.map(UserdevConfig.Run::jvmArgs), srgToMcp);
+        });
+        return run;
     }
 
     private static void configureRun(RunMinecraft task, Side side, UserdevDependency userdev, CachesExtension caches,

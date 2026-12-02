@@ -218,8 +218,11 @@ class ModDescriptorTest extends BaseFunctionalTest {
                            """);
 
         var args = this.project.userdevModuleArgs("0.7.17-alpha", "help", "--offline");
-        assertThat(this.project.runner(args).buildAndFail().getOutput())
-                .contains("cleanroom.mod { } requires Cleanroom 0.8.0 or newer. Selected Cleanroom 0.7.17-alpha.");
+        assertThat(this.project
+                        .runner(args)
+                        .buildAndFail()
+                        .getOutput()).contains("cleanroom.mod { } requires Cleanroom 0.8.0 or newer. Selected "
+                        + "Cleanroom 0.7.17-alpha.");
     }
 
     @Test

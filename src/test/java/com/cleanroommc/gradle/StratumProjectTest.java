@@ -121,28 +121,32 @@ class StratumProjectTest extends BaseFunctionalTest {
     @Test
     void runsTheBuiltPackOnBothSidesWithoutJava() throws IOException {
         var version = "0.8.0-alpha";
-        buildScript(PLUGINS + UserdevFixture.PREAMBLE + "cleanroom.stratum('" + version + "') { id = 'examplepack' }\n");
+        buildScript(PLUGINS + UserdevFixture.PREAMBLE + "cleanroom.stratum('" + version
+                        + "') { id = 'examplepack' }\n");
         resource("data/examplepack/recipes/stone.json", "{}");
         var source = this.projectDir.resolve("Launch.java");
-        Files.writeString(source, """
-                                  package net.minecraft.launchwrapper;
-                                  public class Launch {
-                                      public static void main(String[] args) {
-                                          System.out.println("TWEAKER " + java.util.List.of(args));
-                                          System.out.println("PACK " + Launch.class.getResource("/stratum.json"));
-                                      }
-                                  }
-                                  """);
+        Files.writeString(source,
+                """
+                package net.minecraft.launchwrapper;
+                public class Launch {
+                    public static void main(String[] args) {
+                        System.out.println("TWEAKER " + java.util.List.of(args));
+                        System.out.println("PACK " + Launch.class.getResource("/stratum.json"));
+                    }
+                }
+                """);
         assertThat(ToolProvider.getSystemJavaCompiler()
-                .run(null, null, null, "-d", this.projectDir.toString(), source.toString())).isZero();
+                        .run(null, null, null, "-d", this.projectDir.toString(), source.toString())).isZero();
         var fixture = new UserdevFixture.Spec();
         var launchClass = "net/minecraft/launchwrapper/Launch.class";
         fixture.loaderClasses.put(launchClass, Files.readAllBytes(this.projectDir.resolve(launchClass)));
-        var args = this.project.userdevModuleArgs(version, "runClient", "runServer", "--offline", "-x", "downloadAssets");
+        var args = this.project.userdevModuleArgs(version, "runClient", "runServer", "--offline", "-x",
+                "downloadAssets");
         UserdevFixture.seed(this.projectDir, version, fixture);
         this.project.seedLauncherMeta(this.projectDir.resolve(UserdevFixture.CACHE_DIRECTORY), "1.12.2",
                 "{\"id\":\"1.12.2\",\"assetIndex\":{\"id\":\"1.12\"},\"libraries\":[]}");
-        Files.createDirectories(this.projectDir.resolve(UserdevFixture.CACHE_DIRECTORY + "/versions/1.12.2/natives/vanilla"));
+        Files.createDirectories(this.projectDir.resolve(UserdevFixture.CACHE_DIRECTORY
+                        + "/versions/1.12.2/natives/vanilla"));
         var server = Files.createDirectories(this.projectDir.resolve("run/server"));
         Files.writeString(server.resolve("eula.txt"), "eula=true\n");
         Files.writeString(server.resolve("server.properties"), "online-mode=false\n");
@@ -159,8 +163,11 @@ class StratumProjectTest extends BaseFunctionalTest {
         buildScript(PLUGINS + "cleanroom.stratum('0.7.17-alpha') { id = 'examplepack' }\n");
 
         var args = this.project.userdevModuleArgs("0.7.17-alpha", "help", "--offline");
-        assertThat(this.project.runner(args).buildAndFail().getOutput())
-                .contains("Running a stratum requires Cleanroom 0.8.0 or newer. Selected Cleanroom 0.7.17-alpha.");
+        assertThat(this.project
+                        .runner(args)
+                        .buildAndFail()
+                        .getOutput()).contains("Running a stratum requires Cleanroom 0.8.0 or newer. Selected "
+                        + "Cleanroom 0.7.17-alpha.");
     }
 
     @ParameterizedTest

@@ -101,7 +101,8 @@ public final class UserdevDependency implements ProviderConvertible<ExternalModu
 
     public Provider<Boolean> supportsBedrock() {
         return this.config.map(config -> JarInJar.compareVersions(config.loader().version().split("[-+]", 2)[0],
-                "0.8.0") >= 0);
+                        "0.8.0")
+                >= 0);
     }
 
     public void requireBedrock(String feature) {

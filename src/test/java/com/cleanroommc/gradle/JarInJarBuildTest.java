@@ -504,8 +504,11 @@ class JarInJarBuildTest extends BaseFunctionalTest {
                            """);
 
         var args = this.project.userdevModuleArgs("0.7.17-alpha", "help", "--offline");
-        assertThat(this.project.runner(args).buildAndFail().getOutput())
-                .contains("Jar-in-Jar requires Cleanroom 0.8.0 or newer. Selected Cleanroom 0.7.17-alpha.");
+        assertThat(this.project
+                        .runner(args)
+                        .buildAndFail()
+                        .getOutput()).contains("Jar-in-Jar requires Cleanroom 0.8.0 or newer. Selected Cleanroom "
+                        + "0.7.17-alpha.");
     }
 
     /** Publishes {@code net.test:<artifact>:<version>} with the given jar and dependencies to the fixture repo. */
