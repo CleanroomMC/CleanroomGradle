@@ -10,6 +10,7 @@
 
 package com.cleanroommc.gradle.api.userdev;
 
+import com.cleanroommc.gradle.api.task.mcp.AccessTransform;
 import com.cleanroommc.gradle.api.util.Execs;
 import com.cleanroommc.gradle.api.util.IO;
 
@@ -50,24 +51,21 @@ final class UserdevArchive {
         return output;
     }
 
-    static void accessTransform(
-        ExecOperations exec, FileCollection classpath, File input, File output, List<File> ats, File workingDir
-    ) throws IOException {
+    static void accessTransform(ExecOperations exec, FileCollection classpath, File input, File output, List<File> ats,
+            File workingDir) throws IOException {
         if (ats.isEmpty()) {
             Files.copy(input.toPath(), output.toPath());
             return;
         }
-        var arguments = new ArrayList<>(List.of(
-            "--inJar", input.getAbsolutePath(), "--outJar", output.getAbsolutePath(), "--logFile",
-            "accesstransform.log"
-        ));
+        var arguments = new ArrayList<>(List.of("--inJar", input.getAbsolutePath(), "--outJar",
+                output.getAbsolutePath(), "--logFile", "accesstransform.log"));
         for (var at : ats) {
             arguments.add("--atFile");
             arguments.add(at.getAbsolutePath());
         }
         Execs.quietJavaExec(exec, spec -> {
             spec.setClasspath(classpath);
-            spec.getMainClass().set("net.minecraftforge.accesstransformer.TransformerProcessor");
+            spec.getMainClass().set(AccessTransform.MAIN_CLASS);
             spec.setArgs(arguments);
             spec.setWorkingDir(workingDir);
         });

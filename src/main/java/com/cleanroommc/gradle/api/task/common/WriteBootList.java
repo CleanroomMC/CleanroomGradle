@@ -52,10 +52,10 @@ public abstract class WriteBootList extends DefaultTask {
 
     private static boolean marked(ClassModel model, String descriptor) {
         return model.findAttribute(Attributes.runtimeInvisibleAnnotations())
-            .map(attribute -> attribute.annotations()
-                .stream()
-                .anyMatch(annotation -> annotation.classSymbol().descriptorString().equals(descriptor)))
-            .orElse(false);
+                .map(attribute -> attribute.annotations()
+                        .stream()
+                        .anyMatch(annotation -> annotation.classSymbol().descriptorString().equals(descriptor)))
+                .orElse(false);
     }
 
     @Input
@@ -79,14 +79,14 @@ public abstract class WriteBootList extends DefaultTask {
     public void write() {
         Map<String, File> files = new TreeMap<>();
         getClasses()
-            .getAsFileTree()
-            .matching(filter -> filter.include("**/*.class"))
-            .visit((FileVisitDetails details) -> {
-                if (!details.isDirectory()) {
-                    String path = details.getRelativePath().getPathString();
-                    files.put(path.substring(0, path.length() - ".class".length()), details.getFile());
-                }
-            });
+                .getAsFileTree()
+                .matching(filter -> filter.include("**/*.class"))
+                .visit((FileVisitDetails details) -> {
+                    if (!details.isDirectory()) {
+                        String path = details.getRelativePath().getPathString();
+                        files.put(path.substring(0, path.length() - ".class".length()), details.getFile());
+                    }
+                });
 
         String descriptor = ClassDesc.of(getAnnotation().get()).descriptorString();
         var packages = new TreeSet<String>();
@@ -105,9 +105,8 @@ public abstract class WriteBootList extends DefaultTask {
             if (name.endsWith("/package-info")) {
                 packages.add(name.substring(0, name.lastIndexOf('/')));
             } else if (model.findAttribute(Attributes.nestHost()).isPresent()) {
-                throw new GradleException(
-                    "@" + getAnnotation().get() + " goes on top-level classes, " + name + " is nested"
-                );
+                throw new GradleException("@" + getAnnotation().get() + " goes on top-level classes, " + name
+                                + " is nested");
             } else {
                 marked.add(name);
             }
@@ -115,9 +114,9 @@ public abstract class WriteBootList extends DefaultTask {
         var classes = new TreeSet<String>();
         for (String top : marked) {
             files.keySet()
-                .stream()
-                .filter(name -> name.equals(top) || name.startsWith(top + "$"))
-                .forEach(classes::add);
+                    .stream()
+                    .filter(name -> name.equals(top) || name.startsWith(top + "$"))
+                    .forEach(classes::add);
         }
 
         List<String> lines = new ArrayList<>();

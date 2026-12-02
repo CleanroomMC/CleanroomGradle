@@ -19,7 +19,7 @@ import java.util.Map;
 /**
  * MCP {@code exceptions.txt}: {@code <owner>/<name> <descriptor> <exception>...} per line.
  */
-public final class ExceptionMap {
+final class ExceptionMap {
 
     private final Map<String, Map<String, String[]>> owners;
 
@@ -27,7 +27,7 @@ public final class ExceptionMap {
         this.owners = owners;
     }
 
-    public static ExceptionMap load(Path file) throws IOException {
+    static ExceptionMap load(Path file) throws IOException {
         var owners = new HashMap<String, Map<String, String[]>>();
         for (var line : Files.readAllLines(file)) {
             line = line.trim();
@@ -38,17 +38,16 @@ public final class ExceptionMap {
             var second = first < 0 ? -1 : line.indexOf(' ', first + 1);
             var slash = first < 0 ? -1 : line.lastIndexOf('/', first);
             if (second < 0 || slash < 0) {
-                throw new IOException(
-                    "Malformed exceptions line, expected '<owner>/<name> <descriptor> <exception>...': " + line
-                );
+                throw new IOException("Malformed exceptions line, expected '<owner>/<name> <descriptor> "
+                                + "<exception>...': " + line);
             }
             owners.computeIfAbsent(line.substring(0, slash), ignored -> new HashMap<>())
-                .put(line.substring(slash + 1, second), line.substring(second + 1).split(" "));
+                    .put(line.substring(slash + 1, second), line.substring(second + 1).split(" "));
         }
         return new ExceptionMap(owners);
     }
 
-    public Map<String, String[]> get(String owner) {
+    Map<String, String[]> get(String owner) {
         return this.owners.get(owner);
     }
 

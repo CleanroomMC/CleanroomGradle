@@ -15,7 +15,6 @@ import com.cleanroommc.gradle.api.util.IO;
 import com.github.difflib.DiffUtils;
 import com.github.difflib.UnifiedDiffUtils;
 import com.google.gson.JsonObject;
-import org.apache.commons.io.FileUtils;
 
 import org.gradle.api.DefaultTask;
 import org.gradle.api.file.DirectoryProperty;
@@ -34,6 +33,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.inject.Inject;
 
@@ -92,8 +92,8 @@ public abstract class GenerateDiffs extends DefaultTask {
 
                 if (originalFile.exists()) {
                     try {
-                        var originalLines = FileUtils.readLines(originalFile, StandardCharsets.UTF_8);
-                        var modifiedLines = FileUtils.readLines(modifiedFile, StandardCharsets.UTF_8);
+                        var originalLines = Files.readAllLines(originalFile.toPath(), StandardCharsets.UTF_8);
+                        var modifiedLines = Files.readAllLines(modifiedFile.toPath(), StandardCharsets.UTF_8);
 
                         var diff = DiffUtils.diff(originalLines, modifiedLines);
 
@@ -101,16 +101,16 @@ public abstract class GenerateDiffs extends DefaultTask {
                             this.getLogger().lifecycle("Patching {}", relativePath);
                             counter.incrementAndGet();
                             var header = relativePath.replace("\\", "/");
-                            var unifiedDiff = UnifiedDiffUtils.generateUnifiedDiff("original/" + header, "modified/" + header, originalLines, diff, contextLines);
-                            var patchFile = new File(patchesDir, header + ".patch");
-                            patchFile.delete();
-                            FileUtils.writeLines(new File(patchesDir, header + ".patch"), StandardCharsets.UTF_8.name(), unifiedDiff, "\n");
+                            var unifiedDiff = UnifiedDiffUtils.generateUnifiedDiff("original/" + header,
+                                    "modified/" + header, originalLines, diff, contextLines);
+                            IO.writeLines(patchesDir.toPath().resolve(header + ".patch"), unifiedDiff);
                         }
-                    } catch (Throwable t) {
-                        throw new RuntimeException("Unexpected error", t); // TODO: skip and log error?
+                    } catch (IOException e) {
+                        throw new UncheckedIOException("Failed to generate diff for " + relativePath, e);
                     }
                 } else {
-                    throw new RuntimeException("A new file (" + relativePath + ") has been added, this is not supported!");
+                    throw new RuntimeException("A new file (" + relativePath
+                                    + ") has been added, this is not supported!");
                 }
             }
         });

@@ -13,9 +13,8 @@ package com.cleanroommc.gradle.api.ext;
 import com.cleanroommc.gradle.api.task.Tasks;
 import com.cleanroommc.gradle.api.task.patch.ApplyDiffs;
 import com.cleanroommc.gradle.api.task.patch.GenerateDiffs;
-import com.cleanroommc.gradle.api.util.lazy.SourceSets;
-
-import org.apache.commons.lang3.StringUtils;
+import com.cleanroommc.gradle.api.util.SourceSets;
+import com.cleanroommc.gradle.api.util.Strings;
 
 import org.gradle.api.DefaultTask;
 import org.gradle.api.InvalidUserDataException;
@@ -58,9 +57,8 @@ public abstract class PatchDevEnvironment implements Named {
             return;
         }
         if (directory.exists() || !directory.mkdirs()) {
-            throw new InvalidUserDataException("%s for %s is not a directory and could not be created!".formatted(
-                property, environment
-            ));
+            throw new InvalidUserDataException(
+                    "%s for %s is not a directory and could not be created!".formatted(property, environment));
         }
     }
 
@@ -105,7 +103,7 @@ public abstract class PatchDevEnvironment implements Named {
         this.sourceSet = SourceSets.internal(project, name + "PatchDev");
 
         var groupName = name + " patch development";
-        var capitalizedName = StringUtils.capitalize(name);
+        var capitalizedName = Strings.capitalize(name);
 
         var patchDevDir = localCache.dir("patchDev/" + name);
         var sourcesDir = patchDevDir.map(dir -> dir.dir("sources").getAsFile());
@@ -126,9 +124,8 @@ public abstract class PatchDevEnvironment implements Named {
         this.prepareEnvironment = Tasks.register(project, "prepare" + capitalizedName + "PatchDevEnvironment");
         var applyTaskName = name.equals("initial") ? "applyInitialPatchDevDiffs" : "apply" + capitalizedName + "Diffs";
         this.applyDiffs = Tasks.register(project, applyTaskName, ApplyDiffs.class);
-        this.initializeDiffs = Tasks.register(
-            project, "initialize" + capitalizedName + "PatchDevSources", ApplyDiffs.class
-        );
+        this.initializeDiffs = Tasks.register(project, "initialize" + capitalizedName + "PatchDevSources",
+                ApplyDiffs.class);
         this.generateDiffs = Tasks.register(project, "generate" + capitalizedName + "Diffs", GenerateDiffs.class);
         var zipPatches = Tasks.register(project, "zip" + capitalizedName + "Patches", Zip.class);
         zipPatches.configure(task -> {
@@ -155,9 +152,8 @@ public abstract class PatchDevEnvironment implements Named {
         this.prepareSources.configure(task -> task.dependsOn(this.initializeEnvironment));
         this.applyDiffs.configure(task -> {
             task.dependsOn(this.prepareSources);
-            task.setDescription(
-                "Recreates the " + name + " patch-development sources and applies the current patch set."
-            );
+            task.setDescription("Recreates the " + name
+                            + " patch-development sources and applies the current patch set.");
             task.getOriginalDirectory().fileProvider(input);
             task.getPatchesDirectory().set(patches);
             task.getModifiedDirectory().set(output);

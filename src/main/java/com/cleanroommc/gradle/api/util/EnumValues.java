@@ -22,9 +22,8 @@ public final class EnumValues {
     public static <T extends Enum<T>> T parse(Class<T> type, String value) {
         var constants = type.getEnumConstants();
         if (value == null || value.isBlank()) {
-            throw new InvalidUserDataException(
-                "Missing " + type.getSimpleName() + ". Valid values: " + values(constants)
-            );
+            throw new InvalidUserDataException("Missing " + type.getSimpleName() + ". Valid values: "
+                            + values(constants));
         }
         var normalized = value.trim().replace('-', '_');
         for (var constant : constants) {
@@ -32,9 +31,8 @@ public final class EnumValues {
                 return constant;
             }
         }
-        throw new InvalidUserDataException(
-            "Unknown " + type.getSimpleName() + " '" + value + "'. Valid values: " + values(constants)
-        );
+        throw new InvalidUserDataException("Unknown " + type.getSimpleName() + " '" + value + "'. Valid values: "
+                        + values(constants));
     }
 
     private static <T extends Enum<T>> String values(T[] constants) {

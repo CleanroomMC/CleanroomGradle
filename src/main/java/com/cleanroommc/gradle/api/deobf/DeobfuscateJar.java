@@ -72,16 +72,12 @@ public abstract class DeobfuscateJar implements TransformAction<DeobfuscateJar.P
             mappings.add(new File(directory, UserdevConfig.SRG2MCP));
         }
         if (declared.isEmpty() && mappings.isEmpty()) {
-            throw new InvalidUserDataException(
-                "deobf() needs MCP mappings, which this project does not build. " +
-                    "Declare a Cleanroom userdev dependency, or set cleanroom.mode to 'loader'."
-            );
+            throw new InvalidUserDataException("deobf() needs MCP mappings, which this project does not build. "
+                            + "Declare a Cleanroom userdev dependency, or set cleanroom.mode to 'loader'.");
         }
         if (mappings.stream().noneMatch(File::isFile)) {
-            throw new InvalidUserDataException(
-                "The MCP mappings have not been written yet: " + declared + ". " +
-                    "Run './gradlew prepareDeobf' before importing or refreshing the project in an IDE."
-            );
+            throw new InvalidUserDataException("The MCP mappings have not been written yet: " + declared + ". "
+                            + "Run './gradlew prepareDeobf' before importing or refreshing the project in an IDE.");
         }
 
         var input = getInputArtifact().get().getAsFile();
@@ -103,8 +99,8 @@ public abstract class DeobfuscateJar implements TransformAction<DeobfuscateJar.P
      * Extracts the mod's nested jars beside it, so dev runs can hand them to Bedrock as nested sources of the mod.
      * Their metadata files are copied next to them without being outputs, which keeps them off the classpath.
      */
-    private void nested(
-        File input, TransformOutputs outputs, String directory, List<File> mappings, List<File> libraries) {
+    private void nested(File input, TransformOutputs outputs, String directory, List<File> mappings,
+            List<File> libraries) {
         try (var zip = new ZipFile(input)) {
             var entries = zip.entries();
             while (entries.hasMoreElements()) {
@@ -121,10 +117,8 @@ public abstract class DeobfuscateJar implements TransformAction<DeobfuscateJar.P
                         Files.copy(stream, raw, StandardCopyOption.REPLACE_EXISTING);
                     }
                     if (JarInJar.referencesGame(raw.toFile())) {
-                        Execs.rename(
-                            getExecOperations(), getParameters().getRenamerClasspath(), raw.toFile(), mappings, output,
-                            libraries
-                        );
+                        Execs.rename(getExecOperations(), getParameters().getRenamerClasspath(), raw.toFile(), mappings,
+                                output, libraries);
                     } else {
                         Files.copy(raw, output.toPath(), StandardCopyOption.REPLACE_EXISTING);
                     }

@@ -120,10 +120,8 @@ class StripHiddenFromUserdevTest {
 
         assertThat(StripHiddenFromUserdev.strip(input, () -> output, ANNOTATION)).isTrue();
 
-        assertThat(names(output)).containsExactly(
-            "api/Kept.class", "api/Outer.class", "api/Outer$Open.class", "api/Lookalike.class", "internal/data.txt",
-            "internalother/Thing.class"
-        );
+        assertThat(names(output)).containsExactly("api/Kept.class", "api/Outer.class", "api/Outer$Open.class",
+                "api/Lookalike.class", "internal/data.txt", "internalother/Thing.class");
         var stripped = node(output, "api/Kept.class");
         assertThat(stripped.fields).extracting(field -> field.name).containsExactly("open");
         assertThat(stripped.methods).extracting(method -> method.name).containsExactly("<init>", "run");
@@ -133,56 +131,52 @@ class StripHiddenFromUserdevTest {
     void leavesAJarWithNothingHiddenAlone() throws IOException {
         var input = jar("input.jar", Map.of("api/Open.class", type("api/Open", null, false)));
 
-        assertThat(StripHiddenFromUserdev.strip(
-            input,
-            () -> {
-                throw new AssertionError("nothing hidden, yet an output was asked for");
-            },
-            ANNOTATION
-        )).isFalse();
+        assertThat(StripHiddenFromUserdev.strip(input,
+                () -> {
+                    throw new AssertionError("nothing hidden, yet an output was asked for");
+                },
+                ANNOTATION)).isFalse();
     }
 
     @Test
     void stripsSourcesTheSameWay() throws IOException {
-        source(
-            "api/Kept.java",
-            """
-            package api;
+        source("api/Kept.java",
+                """
+                package api;
 
-            import com.example.HideFromUserdev;
+                import com.example.HideFromUserdev;
 
-            public class Kept {
+                public class Kept {
 
-                public int open;
+                    public int open;
 
-                /** Hidden field. */
-                @HideFromUserdev
-                public int secret;
+                    /** Hidden field. */
+                    @HideFromUserdev
+                    public int secret;
 
-                @com.example.HideFromUserdev public int first, second;
+                    @com.example.HideFromUserdev public int first, second;
 
-                public void run() { }
+                    public void run() { }
 
-                /**
-                 * Hidden hook.
-                 */
-                @HideFromUserdev
-                public void hook() {
-                    int local = 0;
+                    /**
+                     * Hidden hook.
+                     */
+                    @HideFromUserdev
+                    public void hook() {
+                        int local = 0;
+                    }
+
+                    @HideFromUserdev
+                    public static class Secret {
+                        public void inside() { }
+                    }
+
+                    /* kept comment */
+                    @NotHideFromUserdev
+                    public void lookalike() { }
+
                 }
-
-                @HideFromUserdev
-                public static class Secret {
-                    public void inside() { }
-                }
-
-                /* kept comment */
-                @NotHideFromUserdev
-                public void lookalike() { }
-
-            }
-            """
-        );
+                """);
         source("api/Hidden.java", "package api;\n\n@HideFromUserdev\nclass Hidden { }\n");
         source("internal/package-info.java", "@HideFromUserdev\npackage internal;\n");
         source("internal/Impl.java", "package internal;\n\nclass Impl { }\n");
@@ -192,29 +186,29 @@ class StripHiddenFromUserdevTest {
         StripHiddenFromUserdev.stripSources(this.directory, ANNOTATION);
 
         try (var files = Files.walk(this.directory)) {
-            assertThat(
-                files.filter(Files::isRegularFile).map(file -> this.directory.relativize(file).toString())
-            ).containsExactlyInAnyOrder("api/Kept.java", "internalother/Thing.java");
+            assertThat(files.filter(Files::isRegularFile)
+                            .map(file -> this.directory
+                                    .relativize(file)
+                                    .toString())).containsExactlyInAnyOrder("api/Kept.java",
+                    "internalother/Thing.java");
         }
-        assertThat(Files.readString(this.directory.resolve("api/Kept.java"))).isEqualTo(
-            """
-            package api;
+        assertThat(Files.readString(this.directory.resolve("api/Kept.java"))).isEqualTo("""
+                                                                                        package api;
 
-            import com.example.HideFromUserdev;
+                                                                                        import com.example.HideFromUserdev;
 
-            public class Kept {
+                                                                                        public class Kept {
 
-                public int open;
+                                                                                            public int open;
 
-                public void run() { }
+                                                                                            public void run() { }
 
-                /* kept comment */
-                @NotHideFromUserdev
-                public void lookalike() { }
+                                                                                            /* kept comment */
+                                                                                            @NotHideFromUserdev
+                                                                                            public void lookalike() { }
 
-            }
-            """
-        );
+                                                                                        }
+                                                                                        """);
     }
 
     private void source(String name, String content) throws IOException {

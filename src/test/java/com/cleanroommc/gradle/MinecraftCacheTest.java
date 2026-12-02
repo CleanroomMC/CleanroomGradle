@@ -10,7 +10,8 @@
 
 package com.cleanroommc.gradle;
 
-import org.apache.commons.codec.digest.DigestUtils;
+import com.cleanroommc.gradle.api.util.IO;
+
 import org.junit.jupiter.api.Test;
 
 import org.gradle.testkit.runner.TaskOutcome;
@@ -25,16 +26,14 @@ class MinecraftCacheTest extends BaseFunctionalTest {
 
     @Test
     void cleanPreservesSharedCache() throws IOException {
-        this.project.vanilla(
-            """
-            cleanroom {
-                caches {
-                    directory.set(layout.projectDirectory.dir('cleanroom-cache'))
-                    localDirectory.set(layout.projectDirectory.dir('local-cache'))
-                }
-            }
-            """
-        );
+        this.project.vanilla("""
+                             cleanroom {
+                                 caches {
+                                     directory.set(layout.projectDirectory.dir('cleanroom-cache'))
+                                     localDirectory.set(layout.projectDirectory.dir('local-cache'))
+                                 }
+                             }
+                             """);
 
         var cacheMarker = this.projectDir.resolve("cleanroom-cache/marker");
         var localCacheMarker = this.projectDir.resolve("local-cache/marker");
@@ -46,46 +45,44 @@ class MinecraftCacheTest extends BaseFunctionalTest {
         assertThat(this.project.runner("clean").build().task(":clean").getOutcome()).isEqualTo(TaskOutcome.SUCCESS);
         assertThat(Files.exists(cacheMarker)).as("Ordinary clean deleted the shared CleanroomGradle cache").isTrue();
         assertThat(Files.exists(localCacheMarker.getParent()))
-            .as("Local CleanroomGradle cache was not deleted")
-            .isFalse();
+                .as("Local CleanroomGradle cache was not deleted")
+                .isFalse();
 
         var sharedClean = this.project.runner("cleanCleanroomSharedCache").build();
         assertThat(sharedClean.task(":cleanCleanroomSharedCache").getOutcome()).isEqualTo(TaskOutcome.SUCCESS);
         assertThat(Files.exists(cacheMarker.getParent()))
-            .as("Explicit shared-cache cleanup did not delete the cache")
-            .isFalse();
+                .as("Explicit shared-cache cleanup did not delete the cache")
+                .isFalse();
     }
 
     @Test
     void sharedIntermediatesSurviveUntilEveryConsumerHasRun() throws IOException {
-        this.project.build(
-            """
-            import com.cleanroommc.gradle.api.task.IntermediateProcessor
+        this.project.build("""
+                           import com.cleanroommc.gradle.api.task.IntermediateProcessor
 
-            cleanroom {
-                mode = 'vanilla'
-                caches {
-                    discardIntermediates = true
-                    localDirectory.set(layout.buildDirectory.dir('cleanroom_gradle'))
-                }
-            }
-            def shared = layout.buildDirectory.file('cleanroom_gradle/shared.txt')
-            def writeShared = tasks.register('writeShared') {
-                outputs.file(shared)
-                doLast { shared.get().asFile.text = 'shared' }
-            }
-            def first = tasks.register('firstConsumer') {
-                dependsOn writeShared
-                doLast { assert shared.get().asFile.file }
-            }
-            def second = tasks.register('secondConsumer') {
-                dependsOn writeShared
-                mustRunAfter first
-                doLast { assert shared.get().asFile.file }
-            }
-            IntermediateProcessor.of(project).discardAfterAll([first, second], shared)
-            """
-        );
+                           cleanroom {
+                               mode = 'vanilla'
+                               caches {
+                                   discardIntermediates = true
+                                   localDirectory.set(layout.buildDirectory.dir('cleanroom_gradle'))
+                               }
+                           }
+                           def shared = layout.buildDirectory.file('cleanroom_gradle/shared.txt')
+                           def writeShared = tasks.register('writeShared') {
+                               outputs.file(shared)
+                               doLast { shared.get().asFile.text = 'shared' }
+                           }
+                           def first = tasks.register('firstConsumer') {
+                               dependsOn writeShared
+                               doLast { assert shared.get().asFile.file }
+                           }
+                           def second = tasks.register('secondConsumer') {
+                               dependsOn writeShared
+                               mustRunAfter first
+                               doLast { assert shared.get().asFile.file }
+                           }
+                           IntermediateProcessor.of(project).discardAfterAll([first, second], shared)
+                           """);
 
         var intermediate = this.projectDir.resolve("build/cleanroom_gradle/shared.txt");
 
@@ -109,37 +106,35 @@ class MinecraftCacheTest extends BaseFunctionalTest {
 
     @Test
     void upToDateConsumerStillDiscards() throws IOException {
-        this.project.build(
-            """
-            import com.cleanroommc.gradle.api.task.IntermediateProcessor
+        this.project.build("""
+                           import com.cleanroommc.gradle.api.task.IntermediateProcessor
 
-            cleanroom {
-                mode = 'vanilla'
-                caches {
-                    discardIntermediates = providers.gradleProperty('discardIntermediates')
-                            .map { it.toBoolean() }
-                            .orElse(false)
-                    localDirectory.set(layout.buildDirectory.dir('cleanroom_gradle'))
-                }
-            }
-            def mid = layout.buildDirectory.file('cleanroom_gradle/mid.txt')
-            def out = layout.buildDirectory.file('out.txt')
-            def writeMid = tasks.register('writeMid') {
-                outputs.file(mid)
-                doLast { mid.get().asFile.text = 'mid' }
-            }
-            def readMid = tasks.register('readMid') {
-                inputs.file(mid)
-                outputs.file(out)
-                dependsOn writeMid
-                doLast {
-                    assert mid.get().asFile.file
-                    out.get().asFile.text = 'ok'
-                }
-            }
-            IntermediateProcessor.of(project).discardAfter(readMid, mid)
-            """
-        );
+                           cleanroom {
+                               mode = 'vanilla'
+                               caches {
+                                   discardIntermediates = providers.gradleProperty('discardIntermediates')
+                                           .map { it.toBoolean() }
+                                           .orElse(false)
+                                   localDirectory.set(layout.buildDirectory.dir('cleanroom_gradle'))
+                               }
+                           }
+                           def mid = layout.buildDirectory.file('cleanroom_gradle/mid.txt')
+                           def out = layout.buildDirectory.file('out.txt')
+                           def writeMid = tasks.register('writeMid') {
+                               outputs.file(mid)
+                               doLast { mid.get().asFile.text = 'mid' }
+                           }
+                           def readMid = tasks.register('readMid') {
+                               inputs.file(mid)
+                               outputs.file(out)
+                               dependsOn writeMid
+                               doLast {
+                                   assert mid.get().asFile.file
+                                   out.get().asFile.text = 'ok'
+                               }
+                           }
+                           IntermediateProcessor.of(project).discardAfter(readMid, mid)
+                           """);
 
         var intermediate = this.projectDir.resolve("build/cleanroom_gradle/mid.txt");
         var first = this.project.runner("readMid", "-PdiscardIntermediates=false").build();
@@ -158,39 +153,33 @@ class MinecraftCacheTest extends BaseFunctionalTest {
         var serverBytes = "cached-server".getBytes(StandardCharsets.UTF_8);
         var indexBytes = "{\"objects\":{}}".getBytes(StandardCharsets.UTF_8);
         var cache = this.projectDir.resolve("cg-cache");
-        this.project.seedLauncherMeta(
-            cache, "1.12.2",
-            """
-            {
-              "assetIndex": {
-                "id": "1.12",
-                "sha1": "%s",
-                "size": %d,
-                "url": "https://example.invalid/1.12.json"
-              },
-              "downloads": {
-                "client": { "sha1": "%s", "size": %d, "url": "https://example.invalid/client.jar" },
-                "server": { "sha1": "%s", "size": %d, "url": "https://example.invalid/server.jar" }
-              },
-              "id": "1.12.2"
-            }
-            """.formatted(
-                DigestUtils.sha1Hex(indexBytes), indexBytes.length, DigestUtils.sha1Hex(clientBytes),
-                clientBytes.length, DigestUtils.sha1Hex(serverBytes), serverBytes.length
-            )
-        );
-        this.project.build(
-            """
-            import de.undercouch.gradle.tasks.download.Download
+        this.project.seedLauncherMeta(cache, "1.12.2",
+                """
+                {
+                  "assetIndex": {
+                    "id": "1.12",
+                    "sha1": "%s",
+                    "size": %d,
+                    "url": "https://example.invalid/1.12.json"
+                  },
+                  "downloads": {
+                    "client": { "sha1": "%s", "size": %d, "url": "https://example.invalid/client.jar" },
+                    "server": { "sha1": "%s", "size": %d, "url": "https://example.invalid/server.jar" }
+                  },
+                  "id": "1.12.2"
+                }
+                """.formatted(IO.sha1(indexBytes), indexBytes.length, IO.sha1(clientBytes), clientBytes.length,
+                        IO.sha1(serverBytes), serverBytes.length));
+        this.project.build("""
+                           import de.undercouch.gradle.tasks.download.Download
 
-            cleanroom {
-                mode = 'vanilla'
-                caches.directory.set(layout.projectDirectory.dir('cg-cache'))
-            }
-            // gradle-download-task logs via Task.project when it skips existing files in --offline.
-            tasks.withType(Download).configureEach { quiet(true) }
-            """
-        );
+                           cleanroom {
+                               mode = 'vanilla'
+                               caches.directory.set(layout.projectDirectory.dir('cg-cache'))
+                           }
+                           // gradle-download-task logs via Task.project when it skips existing files in --offline.
+                           tasks.withType(Download).configureEach { quiet(true) }
+                           """);
 
         var versionCache = cache.resolve("versions/1.12.2");
         var indexCache = cache.resolve("assets/indexes");
@@ -200,8 +189,8 @@ class MinecraftCacheTest extends BaseFunctionalTest {
         Files.write(indexCache.resolve("1.12.json"), indexBytes);
 
         var cached = this.project
-            .runner("downloadClientJar", "downloadServerJar", "downloadAssetIndex", "--offline")
-            .build();
+                .runner("downloadClientJar", "downloadServerJar", "downloadAssetIndex", "--offline")
+                .build();
         assertThat(cached.task(":downloadClientJar").getOutcome()).isEqualTo(TaskOutcome.SKIPPED);
         assertThat(cached.task(":downloadServerJar").getOutcome()).isEqualTo(TaskOutcome.SKIPPED);
         assertThat(cached.task(":downloadAssetIndex").getOutcome()).isEqualTo(TaskOutcome.SKIPPED);
@@ -210,14 +199,12 @@ class MinecraftCacheTest extends BaseFunctionalTest {
     @Test
     void assetOutputsAreIndexScoped() throws IOException {
         var assetBytes = "cached-asset".getBytes(StandardCharsets.UTF_8);
-        var assetSha1 = DigestUtils.sha1Hex(assetBytes);
+        var assetSha1 = IO.sha1(assetBytes);
         var assetPath = "objects/" + assetSha1.substring(0, 2) + "/" + assetSha1;
-        Files.writeString(
-            this.projectDir.resolve("asset-index.json"),
-            """
-            {"objects":{"example":{"hash":"%s","size":%d}}}
-            """.formatted(assetSha1, assetBytes.length)
-        );
+        Files.writeString(this.projectDir.resolve("asset-index.json"),
+                """
+                {"objects":{"example":{"hash":"%s","size":%d}}}
+                """.formatted(assetSha1, assetBytes.length));
         var cachedAsset = this.projectDir.resolve(assetPath);
         Files.createDirectories(cachedAsset.getParent());
         Files.write(cachedAsset, assetBytes);
@@ -248,38 +235,33 @@ class MinecraftCacheTest extends BaseFunctionalTest {
     void offlineAssetValidationReportsProblems() throws IOException {
         var missingHash = "1111111111111111111111111111111111111111";
         var corruptHash = "2222222222222222222222222222222222222222";
-        Files.writeString(
-            this.projectDir.resolve("asset-index.json"),
-            """
-            {
-              "objects": {
-                "minecraft/sounds/missing.ogg": {"hash":"%s","size":4},
-                "minecraft/textures/corrupt.png": {"hash":"%s","size":7}
-              }
-            }
-            """.formatted(missingHash, corruptHash)
-        );
+        Files.writeString(this.projectDir.resolve("asset-index.json"),
+                """
+                {
+                  "objects": {
+                    "minecraft/sounds/missing.ogg": {"hash":"%s","size":4},
+                    "minecraft/textures/corrupt.png": {"hash":"%s","size":7}
+                  }
+                }
+                """.formatted(missingHash, corruptHash));
         var corruptAsset = this.projectDir.resolve("objects/22/" + corruptHash);
         Files.createDirectories(corruptAsset.getParent());
         Files.writeString(corruptAsset, "corrupt");
-        this.project.vanilla(
-            """
-            gradle.projectsEvaluated {
-                tasks.named('downloadAssets') {
-                    assetIndexFile = layout.projectDirectory.file('asset-index.json')
-                    objects = layout.projectDirectory.dir('objects')
-                }
-            }
-            """
-        );
+        this.project.vanilla("""
+                             gradle.projectsEvaluated {
+                                 tasks.named('downloadAssets') {
+                                     assetIndexFile = layout.projectDirectory.file('asset-index.json')
+                                     objects = layout.projectDirectory.dir('objects')
+                                 }
+                             }
+                             """);
 
         var result = this.project.runner("downloadAssets", "--offline").buildAndFail();
         assertThat(result.getOutput()).contains("2 Minecraft asset(s) are missing or invalid");
         assertThat(result.getOutput()).contains("minecraft/sounds/missing.ogg: object is missing");
         assertThat(result.getOutput()).contains("minecraft/textures/corrupt.png: SHA-1 does not match");
-        assertThat(result.getOutput()).contains(
-            "Run downloadAssets once without --offline to repair the shared asset cache"
-        );
+        assertThat(result.getOutput()).contains("Run downloadAssets once without --offline to repair the shared "
+                        + "asset cache");
         this.project.assertProblem("offline-assets");
     }
 

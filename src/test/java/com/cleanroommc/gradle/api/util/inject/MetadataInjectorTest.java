@@ -53,10 +53,8 @@ class MetadataInjectorTest {
 
     private static byte[] demoClass() {
         var node = new ClassNode();
-        node.visit(
-            Opcodes.V1_8, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_SUPER, OWNER, null,
-            "java/lang/Object", null
-        );
+        node.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_SUPER, OWNER, null,
+                "java/lang/Object", null);
 
         var named = new MethodNode(Opcodes.ACC_PRIVATE, "func_1234_a", "(ILjava/lang/String;)V", null, null);
         var start = new LabelNode();
@@ -129,16 +127,14 @@ class MetadataInjectorTest {
         var input = this.directory.resolve("in.jar");
         var output = this.directory.resolve("out.jar");
         var untouched = "sample".getBytes(StandardCharsets.UTF_8);
-        writeJar(
-            input,
-            Map.of(OWNER + ".class", demoClass(), "other/Ignored.class", demoClass(), "META-INF/MANIFEST.MF", untouched)
-        );
+        writeJar(input,
+                Map.of(OWNER + ".class", demoClass(), "other/Ignored.class", demoClass(), "META-INF/MANIFEST.MF",
+                        untouched));
 
         var access = this.write("access.txt", "PUBLIC " + OWNER + " func_1234_a (ILjava/lang/String;)V");
         var constructors = this.write("constructors.txt", "77 " + OWNER + " (Ljava/lang/String;)V");
-        var exceptions = this.write(
-            "exceptions.txt", OWNER + "/func_1234_a (ILjava/lang/String;)V java/io/IOException"
-        );
+        var exceptions = this.write("exceptions.txt",
+                OWNER + "/func_1234_a (ILjava/lang/String;)V java/io/IOException");
 
         var result = MetadataInjector.inject(input, output, access, constructors, exceptions);
 
@@ -149,8 +145,8 @@ class MetadataInjectorTest {
         var entries = readJar(output);
         assertThat(entries.get("META-INF/MANIFEST.MF")).isEqualTo(untouched);
         assertThat(entries.get("other/Ignored.class"))
-            .as("classes outside net/minecraft are copied")
-            .isEqualTo(demoClass());
+                .as("classes outside net/minecraft are copied")
+                .isEqualTo(demoClass());
 
         var node = read(entries.get(OWNER + ".class"));
         var named = method(node, "func_1234_a");
@@ -166,8 +162,8 @@ class MetadataInjectorTest {
 
         var abstractNames = new String(entries.get("fernflower_abstract_parameter_names.txt"), StandardCharsets.UTF_8);
         assertThat(abstractNames)
-            .as("`this` is not written for abstract methods")
-            .isEqualTo(OWNER + " func_5678_b (J)V p_5678_1_\n");
+                .as("`this` is not written for abstract methods")
+                .isEqualTo(OWNER + " func_5678_b (J)V p_5678_1_\n");
     }
 
     @Test
@@ -180,15 +176,14 @@ class MetadataInjectorTest {
         writeJar(input, ordered);
 
         var constructors = this.write("constructors.txt", "5 net/minecraft/A (Ljava/lang/String;)V");
-        MetadataInjector.inject(
-            input, output, this.write("access.txt", ""), constructors, this.write("exceptions.txt", "")
-        );
+        MetadataInjector.inject(input, output, this.write("access.txt", ""), constructors,
+                this.write("exceptions.txt", ""));
 
         var entries = readJar(output);
         assertThat(local(method(read(entries.get("net/minecraft/B.class")), "<init>"), 1).name).isEqualTo("p_i6_1_");
         assertThat(local(method(read(entries.get("net/minecraft/C.class")), "<init>"), 1).name)
-            .as("ids follow jar order, whichever thread happened to reach the class first")
-            .isEqualTo("p_i7_1_");
+                .as("ids follow jar order, whichever thread happened to reach the class first")
+                .isEqualTo("p_i7_1_");
     }
 
     @Test

@@ -80,28 +80,7 @@ public abstract class PublishMmcPackZip extends DefaultTask {
     private static final String LOCAL_LIBRARIES = "libraries/";
     private static final String BLOCKED_LIBRARY_VERSION = "999999.0-empty";
     private static final byte[] EMPTY_JAR = {
-        0x50,
-        0x4B,
-        0x05,
-        0x06,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0
+            0x50, 0x4B, 0x05, 0x06, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
     };
 
     @Inject
@@ -243,23 +222,22 @@ public abstract class PublishMmcPackZip extends DefaultTask {
     }
 
     private Artifact universalArtifact() {
-        return LibraryJson.artifact(
-            Coordinate.parse(getUniversalCoordinate().get()), getUniversalJar().get().getAsFile().toPath(),
-            getEmbedUniversalJar().get() ? "" : getUniversalUrl().get()
-        );
+        return LibraryJson.artifact(Coordinate.parse(getUniversalCoordinate().get()),
+                getUniversalJar().get().getAsFile().toPath(),
+                getEmbedUniversalJar().get() ? "" : getUniversalUrl().get());
     }
 
     private MmcPack packJson(String lwjglVersion) {
         return new MmcPack()
-            .component(MmcPack.Component.of(MmcPack.MINECRAFT_UID, getMinecraftVersion().get()).important(true))
-            .component(MmcPack.Component.of(LWJGL_UID, lwjglVersion))
-            .component(MmcPack.Component.of(MmcPack.FORGE_UID, getCleanroomVersion().get()));
+                .component(MmcPack.Component.of(MmcPack.MINECRAFT_UID, getMinecraftVersion().get()).important(true))
+                .component(MmcPack.Component.of(LWJGL_UID, lwjglVersion))
+                .component(MmcPack.Component.of(MmcPack.FORGE_UID, getCleanroomVersion().get()));
     }
 
     private MmcPatch forgePatchJson(List<Library> libraries, String lwjglVersion) {
         var patch = MmcPatch.of(MmcPack.FORGE_UID, getInstanceName().get(), getCleanroomVersion().get())
-            .require(MmcRequirement.exactly(MmcPack.MINECRAFT_UID, getMinecraftVersion().get()))
-            .require(MmcRequirement.exactly(LWJGL_UID, lwjglVersion));
+                .require(MmcRequirement.exactly(MmcPack.MINECRAFT_UID, getMinecraftVersion().get()))
+                .require(MmcRequirement.exactly(LWJGL_UID, lwjglVersion));
         patch.mainClass(getMainClass().get());
         getCompatibleJavaMajors().get().forEach(patch::compatibleJavaMajor);
         if (!getCompatibleJavaName().get().isEmpty()) {
@@ -303,9 +281,8 @@ public abstract class PublishMmcPackZip extends DefaultTask {
             }
         }
         if (lwjglVersions.size() != 1) {
-            throw new GradleException(
-                "Cleanroom's MMC component requires exactly one LWJGL version. Found " + lwjglVersions
-            );
+            throw new GradleException("Cleanroom's MMC component requires exactly one LWJGL version. Found "
+                            + lwjglVersions);
         }
 
         var cleanroom = LibraryJson.resolve(universal, cleanroomInputs, getInheritedLibraries().get());
@@ -313,21 +290,19 @@ public abstract class PublishMmcPackZip extends DefaultTask {
         var local = new ArrayList<Artifact>();
         cleanroom.stream().filter(LibraryJson::isLocal).forEach(local::add);
         lwjgl.stream().filter(LibraryJson::isLocal).forEach(local::add);
-        return new ComponentLibraries(
-            lwjglVersions.iterator().next(), LibraryJson.mmcLibraries(cleanroom, nativeJars()),
-            LibraryJson.mmcLibraries(lwjgl, nativeJars()), local
-        );
+        return new ComponentLibraries(lwjglVersions.iterator().next(),
+                LibraryJson.mmcLibraries(cleanroom, nativeJars()), LibraryJson.mmcLibraries(lwjgl, nativeJars()),
+                local);
     }
 
     private String instanceCfg() {
-        return "InstanceType=OneSix\n" + "name=" + getInstanceName().get() + " " + getCleanroomVersion().get() + "\n" +
-            "iconKey=default\n";
+        return "InstanceType=OneSix\n" + "name=" + getInstanceName().get() + " " + getCleanroomVersion().get() + "\n"
+                + "iconKey=default\n";
     }
 
-    private record ComponentLibraries(
-        String lwjglVersion,
-        List<Library> cleanroom,
-        List<Library> lwjgl,
-        List<Artifact> local) { }
+    private record ComponentLibraries(String lwjglVersion,
+            List<Library> cleanroom,
+            List<Library> lwjgl,
+            List<Artifact> local) { }
 
 }

@@ -49,18 +49,17 @@ public final class ResolvedLibraries {
 
     private ResolvedLibraries() { }
 
-    public static Provider<List<LibraryArtifact>> artifacts(
-        ObjectFactory objects, Provider<Configuration> configuration, Provider<Map<String, String>> repositoryUrls) {
-        return artifacts(
-            objects, configuration.flatMap(config -> config.getIncoming().getArtifacts().getResolvedArtifacts()),
-            configuration.flatMap(config -> config.getIncoming().getResolutionResult().getRootComponent()),
-            repositoryUrls
-        );
+    public static Provider<List<LibraryArtifact>> artifacts(ObjectFactory objects,
+            Provider<Configuration> configuration, Provider<Map<String, String>> repositoryUrls) {
+        return artifacts(objects,
+                configuration.flatMap(config -> config.getIncoming().getArtifacts().getResolvedArtifacts()),
+                configuration.flatMap(config -> config.getIncoming().getResolutionResult().getRootComponent()),
+                repositoryUrls);
     }
 
-    public static Provider<List<LibraryArtifact>> artifacts(
-        ObjectFactory objects, Provider<Set<ResolvedArtifactResult>> resolved, Provider<ResolvedComponentResult> root,
-        Provider<Map<String, String>> repositoryUrls) {
+    public static Provider<List<LibraryArtifact>> artifacts(ObjectFactory objects,
+            Provider<Set<ResolvedArtifactResult>> resolved, Provider<ResolvedComponentResult> root,
+            Provider<Map<String, String>> repositoryUrls) {
         return repositoryUrls.flatMap(urls -> resolved.zip(root, (artifacts, component) -> {
             var origins = new HashMap<ComponentIdentifier, String>();
             var identities = new HashMap<ComponentIdentifier, ModuleVersionIdentifier>();
@@ -90,9 +89,9 @@ public final class ResolvedLibraries {
     // Gradle publishes a declared dependency even when an exclude rule of the same configuration matches it
     public static void removeExcluded(Collection<Dependency> dependencies, Configuration configuration) {
         var rules = excludeRules(configuration);
-        dependencies.removeIf(dependency -> isExcluded(
-            Coordinate.of(dependency.getGroup(), dependency.getName(), dependency.getVersion()), rules
-        ));
+        dependencies.removeIf(dependency -> isExcluded(Coordinate.of(dependency.getGroup(), dependency.getName(),
+                        dependency.getVersion()),
+                rules));
     }
 
     public static boolean isExcluded(Coordinate coordinate, Set<String> rules) {
@@ -101,31 +100,12 @@ public final class ResolvedLibraries {
             if (parts.length != 2 || parts[0].isBlank() || parts[1].isBlank()) {
                 throw new GradleException("Invalid library exclude rule: " + value);
             }
-            if ((parts[0].equals(EXCLUDE_WILDCARD) || parts[0].equals(coordinate.group())) &&
-                (parts[1].equals(EXCLUDE_WILDCARD) || parts[1].equals(coordinate.artifact()))) {
+            if ((parts[0].equals(EXCLUDE_WILDCARD) || parts[0].equals(coordinate.group()))
+                    && (parts[1].equals(EXCLUDE_WILDCARD) || parts[1].equals(coordinate.artifact()))) {
                 return true;
             }
         }
         return false;
-    }
-
-    public static List<String> mergeNatives(List<String> modules, List<String> natives) {
-        var versions = new HashMap<String, String>();
-        for (var module : modules) {
-            var parts = module.split(":");
-            versions.put(parts[0] + ":" + parts[1], parts[2]);
-        }
-        var libraries = new LinkedHashSet<>(modules);
-        for (var nativeLibrary : natives) {
-            var parts = nativeLibrary.split(":");
-            var module = parts[0] + ":" + parts[1];
-            var version = versions.get(module);
-            if (version == null) {
-                continue;
-            }
-            libraries.add(module + ":" + version + ":" + parts[2]);
-        }
-        return List.copyOf(libraries);
     }
 
     /**
@@ -143,11 +123,10 @@ public final class ResolvedLibraries {
         var version = module.getVersion();
         var prefix = module.getModule() + "-" + version;
         if (version.endsWith(SNAPSHOT) && !stem.startsWith(prefix)) {
-            var timestamped = Pattern.compile(
-                Pattern.quote(module.getModule() + "-" + version.substring(0, version.length() - SNAPSHOT.length())) +
-                    "-\\d{8}\\.\\d{6}-\\d+"
-            )
-                .matcher(stem);
+            var timestamped = Pattern.compile(Pattern.quote(module.getModule() + "-"
+                                            + version.substring(0, version.length() - SNAPSHOT.length()))
+                            + "-\\d{8}\\.\\d{6}-\\d+")
+                    .matcher(stem);
             if (timestamped.lookingAt()) {
                 prefix = timestamped.group();
             }
@@ -157,23 +136,23 @@ public final class ResolvedLibraries {
         }
         var classifier = stem.length() == prefix.length() ? null : stem.substring(prefix.length() + 1);
         return Coordinate.of(module.getGroup(), module.getModule(), version)
-            .withClassifier(classifier)
-            .withExtension(extension);
+                .withClassifier(classifier)
+                .withExtension(extension);
     }
 
-    private static List<LibraryArtifact> artifactInputs(
-        ObjectFactory objects, Set<ResolvedArtifactResult> artifacts, Map<ComponentIdentifier, String> repositoryUrls,
-        Map<ComponentIdentifier, ModuleVersionIdentifier> identities) {
+    private static List<LibraryArtifact> artifactInputs(ObjectFactory objects, Set<ResolvedArtifactResult> artifacts,
+            Map<ComponentIdentifier, String> repositoryUrls,
+            Map<ComponentIdentifier, ModuleVersionIdentifier> identities) {
         return artifacts.stream().map(artifact -> {
             var component = artifact.getId().getComponentIdentifier();
             var input = objects.newInstance(LibraryArtifact.class);
             input.getFile().fileValue(artifact.getFile());
-            if (component instanceof ModuleComponentIdentifier) {
+            if (component instanceof ModuleComponentIdentifier module) {
                 var repositoryUrl = repositoryUrls.get(component);
                 if (repositoryUrl == null) {
                     throw new GradleException("No repository origin found for " + artifact.getId());
                 }
-                input.getCoordinate().set(coordinate(artifact).toString());
+                input.getCoordinate().set(coordinate(module, artifact.getFile()).toString());
                 input.getRepositoryUrl().set(repositoryUrl);
             } else {
                 // Projects, included builds and plain files come from no repository, so their jars travel with the distribution
@@ -182,13 +161,6 @@ public final class ResolvedLibraries {
             }
             return input;
         }).sorted(Comparator.comparing(input -> input.getCoordinate().get())).toList();
-    }
-
-    private static Coordinate coordinate(ResolvedArtifactResult artifact) {
-        if (!(artifact.getId().getComponentIdentifier() instanceof ModuleComponentIdentifier module)) {
-            throw new GradleException("Expected a module artifact: " + artifact.getId());
-        }
-        return coordinate(module, artifact.getFile());
     }
 
     /**
@@ -207,12 +179,12 @@ public final class ResolvedLibraries {
         var classifier = stem.startsWith(prefix) ? stem.substring(prefix.length()) : null;
         var group = module.getGroup().isBlank() ? LOCAL_GROUP : module.getGroup();
         return Coordinate.of(group, module.getName(), module.getVersion())
-            .withClassifier(classifier)
-            .withExtension(extension);
+                .withClassifier(classifier)
+                .withExtension(extension);
     }
 
-    private static void collectModules(
-        ResolvedComponentResult component, Set<String> coordinates, Set<ComponentIdentifier> seen) {
+    private static void collectModules(ResolvedComponentResult component, Set<String> coordinates,
+            Set<ComponentIdentifier> seen) {
         if (!seen.add(component.getId())) {
             return;
         }
@@ -226,9 +198,9 @@ public final class ResolvedLibraries {
         }
     }
 
-    private static void collectRepositoryUrls(
-        ResolvedComponentResult component, Map<String, String> repositories, Map<ComponentIdentifier, String> origins,
-        Map<ComponentIdentifier, ModuleVersionIdentifier> identities, Set<ComponentIdentifier> seen) {
+    private static void collectRepositoryUrls(ResolvedComponentResult component, Map<String, String> repositories,
+            Map<ComponentIdentifier, String> origins, Map<ComponentIdentifier, ModuleVersionIdentifier> identities,
+            Set<ComponentIdentifier> seen) {
         if (!seen.add(component.getId())) {
             return;
         }
@@ -240,10 +212,8 @@ public final class ResolvedLibraries {
             var repositoryId = internal.getRepositoryId();
             var repositoryUrl = repositories.get(repositoryId);
             if (repositoryUrl == null) {
-                throw new GradleException(
-                    "Resolved " + component.getId() + " from unknown repository '" + repositoryId +
-                        "'. Configured Maven repositories: " + repositories.keySet()
-                );
+                throw new GradleException("Resolved " + component.getId() + " from unknown repository '" + repositoryId
+                                + "'. Configured Maven repositories: " + repositories.keySet());
             }
             origins.put(component.getId(), repositoryUrl);
         }

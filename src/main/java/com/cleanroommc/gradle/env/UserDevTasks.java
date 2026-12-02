@@ -30,21 +30,21 @@ import com.cleanroommc.gradle.api.userdev.SelectPrepared;
 import com.cleanroommc.gradle.api.userdev.StripHiddenFromUserdev;
 import com.cleanroommc.gradle.api.userdev.UserdevAttributes;
 import com.cleanroommc.gradle.api.userdev.UserdevDependency;
+import com.cleanroommc.gradle.api.util.Configurations;
 import com.cleanroommc.gradle.api.util.Environment;
 import com.cleanroommc.gradle.api.util.IO;
 import com.cleanroommc.gradle.api.util.ModJar;
 import com.cleanroommc.gradle.api.util.Natives;
-import com.cleanroommc.gradle.api.util.Objects;
+import com.cleanroommc.gradle.api.util.ProjectCoordinates;
 import com.cleanroommc.gradle.api.util.Property;
+import com.cleanroommc.gradle.api.util.SourceSets;
+import com.cleanroommc.gradle.api.util.Strings;
 import com.cleanroommc.gradle.api.util.dist.Repository;
-import com.cleanroommc.gradle.api.util.lazy.ProjectCoordinates;
-import com.cleanroommc.gradle.api.util.lazy.SourceSets;
 import com.cleanroommc.platformutils.Platform;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import org.apache.commons.lang3.StringUtils;
 
 import org.gradle.api.Action;
 import org.gradle.api.NamedDomainObjectProvider;
@@ -56,8 +56,6 @@ import org.gradle.api.artifacts.component.ModuleComponentIdentifier;
 import org.gradle.api.artifacts.type.ArtifactTypeDefinition;
 import org.gradle.api.attributes.Category;
 import org.gradle.api.attributes.DocsType;
-import org.gradle.api.attributes.LibraryElements;
-import org.gradle.api.attributes.Usage;
 import org.gradle.api.component.AdhocComponentWithVariants;
 import org.gradle.api.file.Directory;
 import org.gradle.api.file.FileCollection;
@@ -109,9 +107,8 @@ public final class UserDevTasks {
     public final TaskProvider<RunMinecraft> runClient;
     public final TaskProvider<RunMinecraft> runServer;
 
-    public UserDevTasks(
-        Project project, CleanroomExtension cleanroom, ProjectCoordinates coordinates, UserdevDependency userdev,
-        VanillaTasks vanilla) {
+    public UserDevTasks(Project project, CleanroomExtension cleanroom, ProjectCoordinates coordinates,
+            UserdevDependency userdev, VanillaTasks vanilla) {
         var caches = cleanroom.getCaches();
         var bedrock = userdev.supportsBedrock();
         var hierarchy = hierarchyConfiguration(project, userdev);
@@ -126,9 +123,9 @@ public final class UserDevTasks {
 
         project.getDependencies().add(JavaPlugin.COMPILE_ONLY_CONFIGURATION_NAME, project.files(this.clientExtra));
         sourceSets.configureEach(sourceSet -> project.getConfigurations()
-            .named(sourceSet.getCompileClasspathConfigurationName())
-            .configure(configuration -> configuration.getAttributes()
-                .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.COMPILE)));
+                .named(sourceSet.getCompileClasspathConfigurationName())
+                .configure(configuration -> configuration.getAttributes()
+                        .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.COMPILE)));
 
         var buildFile = project.getBuildFile().getAbsolutePath();
         var checkModJar = project.getObjects().newInstance(CheckJar.class, false, buildFile);
@@ -169,13 +166,12 @@ public final class UserDevTasks {
         deobf.getJarInJar().set(bedrock);
         deobf.getSrgLibraries().from(hierarchy);
         deobf.getSrgLibraries()
-            .from(
-                userdev.getRawConfiguration()
-                    .getIncoming()
-                    .artifactView(view -> view.getAttributes()
-                        .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, UserdevAttributes.SRG_TYPE))
-                    .getFiles()
-            );
+                .from(userdev.getRawConfiguration()
+                                .getIncoming()
+                                .artifactView(view -> view.getAttributes()
+                                        .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE,
+                                                UserdevAttributes.SRG_TYPE))
+                                .getFiles());
 
         var userdevGraph = project.getConfigurations()
                 .named(HIERARCHY_CONFIGURATION)
@@ -250,16 +246,15 @@ public final class UserDevTasks {
         });
         // Left out of the publication, whose SRG jar would clash with the main artifact, so it serves project dependencies only
         project.getComponents()
-            .named("java", AdhocComponentWithVariants.class)
-            .configure(component -> component.withVariantsFromConfiguration(runtimeElements.get(), details -> {
-                if (UserdevAttributes.SRG.equals(details.getConfigurationVariant().getName())) {
-                    details.skip();
-                }
-            }));
+                .named("java", AdhocComponentWithVariants.class)
+                .configure(component -> component.withVariantsFromConfiguration(runtimeElements.get(), details -> {
+                    if (UserdevAttributes.SRG.equals(details.getConfigurationVariant().getName())) {
+                        details.skip();
+                    }
+                }));
         sourceSets.configureEach(sourceSet -> {
-            for (var name : List.of(
-                sourceSet.getCompileClasspathConfigurationName(), sourceSet.getRuntimeClasspathConfigurationName()
-            )) {
+            for (var name : List.of(sourceSet.getCompileClasspathConfigurationName(),
+                    sourceSet.getRuntimeClasspathConfigurationName())) {
                 project.getConfigurations()
                         .named(name)
                         .configure(configuration -> {
@@ -275,20 +270,20 @@ public final class UserDevTasks {
             var graph = project.getConfigurations().named(HIERARCHY_CONFIGURATION);
             // The processors have to match the Mixin the loader runs, so the userdev's own graph picks the versions
             var processors = project.provider(() -> graph.get()
-                .getIncoming()
-                .getResolutionResult()
-                .getAllComponents()
-                .stream()
-                .map(component -> component.getModuleVersion())
-                .filter(id -> id != null &&
-                    id.getGroup().equals("com.cleanroommc") &&
-                    Set.of("cleanmix", "mixinextras-common").contains(id.getName()))
-                .<Dependency>map(id -> project.getDependencyFactory()
-                    .create(id.getGroup(), id.getName(), id.getVersion()))
-                .toList());
+                    .getIncoming()
+                    .getResolutionResult()
+                    .getAllComponents()
+                    .stream()
+                    .map(component -> component.getModuleVersion())
+                    .filter(id -> id != null
+                            && id.getGroup().equals("com.cleanroommc")
+                            && Set.of("cleanmix", "mixinextras-common").contains(id.getName()))
+                    .<Dependency>map(id -> project.getDependencyFactory()
+                            .create(id.getGroup(), id.getName(), id.getVersion()))
+                    .toList());
             project.getConfigurations()
-                .named(JavaPlugin.ANNOTATION_PROCESSOR_CONFIGURATION_NAME)
-                .configure(configuration -> configuration.getDependencies().addAllLater(processors));
+                    .named(JavaPlugin.ANNOTATION_PROCESSOR_CONFIGURATION_NAME)
+                    .configure(configuration -> configuration.getDependencies().addAllLater(processors));
             project.getTasks().named(JavaPlugin.COMPILE_JAVA_TASK_NAME, JavaCompile.class).configure(task -> {
                 var arguments = project.getObjects().newInstance(RefmapArguments.class);
                 arguments.getMappings().set(this.extractMcpToSrg.flatMap(ExtractUserdevFile::getOutput));
@@ -303,29 +298,29 @@ public final class UserDevTasks {
             var output = project.getLayout().getBuildDirectory().dir("cleanroom/descriptor");
             // The block's own output is a resources directory too, and never a hand-written descriptor
             var resourceDirectories = project.provider(() -> main.get()
-                .getResources()
-                .getSrcDirs()
-                .stream()
-                .filter(directory -> !directory.equals(output.get().getAsFile()))
-                .toList());
+                    .getResources()
+                    .getSrcDirs()
+                    .stream()
+                    .filter(directory -> !directory.equals(output.get().getAsFile()))
+                    .toList());
             spec.getVersion().convention(version);
             spec.getAccessTransformers()
-                .convention(resourceDirectories.map(directories -> userdev.getAccessTransformers()
-                    .getFiles()
-                    .stream()
-                    .filter(at -> directories.stream()
-                        .anyMatch(directory -> new File(directory, "META-INF/" + at.getName()).equals(at)))
-                    .map(File::getName)
-                    .toList()));
+                    .convention(resourceDirectories.map(directories -> userdev.getAccessTransformers()
+                            .getFiles()
+                            .stream()
+                            .filter(at -> directories.stream()
+                                    .anyMatch(directory -> new File(directory, "META-INF/" + at.getName()).equals(at)))
+                            .map(File::getName)
+                            .toList()));
             var write = Tasks.register(project, "writeModDescriptor", WriteModDescriptor.class);
             write.configure(task -> {
                 task.setDescription("Writes the mod.json that cleanroom.mod { } declares.");
                 task.getFileName().set(ModJar.MOD_FILE);
                 task.getContent().set(project.provider(() -> WriteModDescriptor.format(spec.toJson())));
                 task.getHandWritten()
-                    .from(resourceDirectories.map(directories -> directories.stream()
-                        .map(directory -> new File(directory, ModJar.MOD_FILE))
-                        .toList()));
+                        .from(resourceDirectories.map(directories -> directories.stream()
+                                .map(directory -> new File(directory, ModJar.MOD_FILE))
+                                .toList()));
                 task.getBuildFile().set(buildFile);
                 task.getOutput().set(output);
             });
@@ -347,9 +342,9 @@ public final class UserDevTasks {
 
         // The transforms cannot reach an IDE, which takes sources by classifier from a repository
         var wantsSources = project.getProviders()
-            .systemProperty("idea.sync.active")
-            .map(Boolean::parseBoolean)
-            .orElse(Property.USERDEV_SOURCES.bool(project.getProviders()));
+                .systemProperty("idea.sync.active")
+                .map(Boolean::parseBoolean)
+                .orElse(Property.USERDEV_SOURCES.bool(project.getProviders()));
         project.afterEvaluate(_ -> {
             var raw = userdev.getRawArtifact().get().getAsFile();
             if (!project.getConfigurations().getByName(JarInJar.CONFIGURATION).getAllDependencies().isEmpty()) {
@@ -357,9 +352,9 @@ public final class UserDevTasks {
             }
             var name = raw.getName().substring(0, raw.getName().length() - ".jar".length());
             var mirror = Repository.userdevSourcesMirror(project)
-                .dir("com/cleanroommc/cleanroom-userdev/" + name.substring("cleanroom-userdev-".length()))
-                .getAsFile()
-                .toPath();
+                    .dir("com/cleanroommc/cleanroom-userdev/" + name.substring("cleanroom-userdev-".length()))
+                    .getAsFile()
+                    .toPath();
             var marker = mirror.resolve("raw.sha1");
             var ats = userdev.getAccessTransformers().getFiles();
             var sha1 = IO.sha1(raw);
@@ -376,26 +371,24 @@ public final class UserDevTasks {
                     return;
                 }
                 var sources = userdev.getModuleDependency().copy();
-                sources.attributes(attributes -> attributes.attribute(
-                    UserdevAttributes.ROLE, UserdevAttributes.SOURCES
-                ));
+                sources.attributes(attributes -> attributes.attribute(UserdevAttributes.ROLE,
+                        UserdevAttributes.SOURCES));
                 var configuration = project.getConfigurations().create(Repository.USERDEV_SOURCES_CONFIGURATION);
                 configuration.setCanBeConsumed(false);
                 configuration.getDependencies().add(sources);
                 configuration.attributes(attributes -> {
-                    attributes.attribute(
-                        Category.CATEGORY_ATTRIBUTE,
-                        project.getObjects().named(Category.class, Category.DOCUMENTATION)
-                    );
-                    attributes.attribute(
-                        DocsType.DOCS_TYPE_ATTRIBUTE, project.getObjects().named(DocsType.class, DocsType.SOURCES)
-                    );
+                    attributes.attribute(Category.CATEGORY_ATTRIBUTE,
+                            project.getObjects().named(Category.class, Category.DOCUMENTATION));
+                    attributes.attribute(DocsType.DOCS_TYPE_ATTRIBUTE,
+                            project.getObjects().named(DocsType.class, DocsType.SOURCES));
                 });
                 var metadata = new File(raw.getParentFile(), name + ".module");
                 // Gradle's module cache keeps each file of a version under its own hash directory
                 var hashes = raw.getParentFile().getParentFile().listFiles(File::isDirectory);
-                for (var i = 0; !metadata.isFile() && i < hashes.length; i++) {
-                    metadata = new File(hashes[i], name + ".module");
+                if (hashes != null) {
+                    for (var i = 0; !metadata.isFile() && i < hashes.length; i++) {
+                        metadata = new File(hashes[i], name + ".module");
+                    }
                 }
                 if (!metadata.isFile()) {
                     project.getLogger().warn("Userdev sources were not attached: {}.module was not found.", name);
@@ -422,7 +415,7 @@ public final class UserDevTasks {
                 // Resolved past the mirror, whose metadata no longer leads to the transform. The mirror already
                 // has to exist here: this resolves other configurations, and Gradle remembers a miss for the build.
                 var materialized = configuration.filter(file -> file.getName().equals(MaterializeUserdevSources.OUTPUT))
-                    .getSingleFile();
+                        .getSingleFile();
                 var sourcesJar = mirror.resolve(name + "-sources.jar");
                 Files.copy(materialized.toPath(), sourcesJar);
                 // Applied here rather than in the transform, so an AT change does not decompile Minecraft again
@@ -433,9 +426,8 @@ public final class UserDevTasks {
                     }
                     try (var archive = FileSystems.newFileSystem(sourcesJar)) {
                         for (var at : ats) {
-                            AccessTransformers.applyToSources(
-                                archive.getPath("/"), AccessTransformers.remap(Files.readString(at.toPath()), names)
-                            );
+                            AccessTransformers.applyToSources(archive.getPath("/"),
+                                    AccessTransformers.remap(Files.readString(at.toPath()), names));
                         }
                     }
                 }
@@ -446,9 +438,8 @@ public final class UserDevTasks {
         });
 
         project.getPluginManager()
-            .withPlugin(
-                "idea", _ -> project.getExtensions().getByType(IdeaModel.class).getModule().setDownloadSources(true)
-            );
+                .withPlugin("idea",
+                        _ -> project.getExtensions().getByType(IdeaModel.class).getModule().setDownloadSources(true));
     }
 
     public static void registerStratumRuns(Project project, CleanroomExtension cleanroom, String version) {
@@ -462,14 +453,9 @@ public final class UserDevTasks {
         var vanilla = new VanillaTasks(project, caches, cleanroom.getMinecraft());
         var mappings = extractMappings(project, caches, userdev, "extractUserdevSrgToMcp", "srg2mcp.tsrg",
                 userdev.getSrgToMcpPath()).flatMap(ExtractUserdevFile::getOutput);
-        var game = Objects.config(project, "_cleanroomStratumGame", "Cleanroom for stratum runs.");
+        var game = Configurations.resolvable(project, "_cleanroomStratumGame", "Cleanroom for stratum runs.");
         game.configure(configuration -> configuration.attributes(attributes -> {
-            var objects = project.getObjects();
-            attributes.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.class, Usage.JAVA_RUNTIME));
-            attributes.attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.class, Category.LIBRARY));
-            attributes.attribute(
-                LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.class, LibraryElements.JAR)
-            );
+            Configurations.javaRuntimeJar(project.getObjects(), attributes);
             attributes.attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.RUNTIME);
         }));
         project.getDependencies().add(game.getName(), userdev.getModuleDependency());
@@ -522,20 +508,22 @@ public final class UserDevTasks {
             FileCollection libraries) {
         var dependencies = project.getDependencies();
         dependencies.getArtifactTypes()
-            .named(
-                ArtifactTypeDefinition.JAR_TYPE,
-                type -> type.getAttributes()
-                    .attribute(UserdevAttributes.STAGE, UserdevAttributes.RAW)
-                    .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.ANY)
-            );
+                .named(ArtifactTypeDefinition.JAR_TYPE,
+                        type -> type.getAttributes()
+                                .attribute(UserdevAttributes.STAGE, UserdevAttributes.RAW)
+                                .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.ANY));
         var deobf = project.getExtensions().getByType(DeobfExtension.class);
         var accessTransformer = ToolConfigs.get(project, "accesstransformer");
         var mergeTool = ToolConfigs.get(project, "mergetool");
         var decompiler = ToolConfigs.get(project, "decompiler");
         // Every role starts from the same prepared directory, so Minecraft is rebuilt once per userdev artifact
         dependencies.registerTransform(PrepareUserdev.class, transform -> {
-            transform.getFrom().attribute(UserdevAttributes.STAGE, UserdevAttributes.RAW).attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
-            transform.getTo().attribute(UserdevAttributes.STAGE, UserdevAttributes.RAW).attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, UserdevAttributes.PREPARED_TYPE);
+            transform.getFrom()
+                    .attribute(UserdevAttributes.STAGE, UserdevAttributes.RAW)
+                    .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
+            transform.getTo()
+                    .attribute(UserdevAttributes.STAGE, UserdevAttributes.RAW)
+                    .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, UserdevAttributes.PREPARED_TYPE);
             transform.getParameters().getUniversal().from(userdev.getUniversal());
             transform.getParameters().getLibraries().from(libraries);
             transform.getParameters().getRenamerClasspath().from(deobf.getRenamerClasspath());
@@ -545,50 +533,72 @@ public final class UserDevTasks {
             transform.getParameters().getOffline().set(project.getGradle().getStartParameter().isOffline());
         });
         dependencies.registerTransform(MaterializeUserdevClasses.class, transform -> {
-            transform.getFrom().attribute(UserdevAttributes.STAGE, UserdevAttributes.RAW).attribute(UserdevAttributes.ROLE, UserdevAttributes.CLASSES).attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.ANY).attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, UserdevAttributes.PREPARED_TYPE);
-            transform.getTo().attribute(UserdevAttributes.STAGE, UserdevAttributes.MATERIALIZED).attribute(UserdevAttributes.ROLE, UserdevAttributes.CLASSES).attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.RUNTIME).attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
+            transform.getFrom()
+                    .attribute(UserdevAttributes.STAGE, UserdevAttributes.RAW)
+                    .attribute(UserdevAttributes.ROLE, UserdevAttributes.CLASSES)
+                    .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.ANY)
+                    .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, UserdevAttributes.PREPARED_TYPE);
+            transform.getTo()
+                    .attribute(UserdevAttributes.STAGE, UserdevAttributes.MATERIALIZED)
+                    .attribute(UserdevAttributes.ROLE, UserdevAttributes.CLASSES)
+                    .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.RUNTIME)
+                    .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
             transform.getParameters().getAccessTransformers().from(userdev.getAccessTransformers());
             transform.getParameters().getLibraries().from(libraries);
             transform.getParameters().getRenamerClasspath().from(deobf.getRenamerClasspath());
             transform.getParameters().getAccessTransformerClasspath().from(accessTransformer);
         });
         dependencies.registerTransform(StripHiddenFromUserdev.class, transform -> {
-            transform.getFrom().attribute(UserdevAttributes.STAGE, UserdevAttributes.MATERIALIZED).attribute(UserdevAttributes.ROLE, UserdevAttributes.CLASSES).attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.RUNTIME).attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
-            transform.getTo().attribute(UserdevAttributes.STAGE, UserdevAttributes.MATERIALIZED).attribute(UserdevAttributes.ROLE, UserdevAttributes.CLASSES).attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.COMPILE).attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
-            transform.getParameters().getAnnotation().set(userdev.getConfig().map(config -> config.loader().hiddenAnnotation()));
+            transform.getFrom()
+                    .attribute(UserdevAttributes.STAGE, UserdevAttributes.MATERIALIZED)
+                    .attribute(UserdevAttributes.ROLE, UserdevAttributes.CLASSES)
+                    .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.RUNTIME)
+                    .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
+            transform.getTo()
+                    .attribute(UserdevAttributes.STAGE, UserdevAttributes.MATERIALIZED)
+                    .attribute(UserdevAttributes.ROLE, UserdevAttributes.CLASSES)
+                    .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.COMPILE)
+                    .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
+            transform.getParameters()
+                    .getAnnotation()
+                    .set(userdev.getConfig().map(config -> config.loader().hiddenAnnotation()));
         });
         dependencies.registerTransform(MaterializeUserdevSources.class, transform -> {
-            transform.getFrom().attribute(UserdevAttributes.STAGE, UserdevAttributes.RAW).attribute(UserdevAttributes.ROLE, UserdevAttributes.SOURCES).attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, UserdevAttributes.PREPARED_TYPE);
-            transform.getTo().attribute(UserdevAttributes.STAGE, UserdevAttributes.MATERIALIZED).attribute(UserdevAttributes.ROLE, UserdevAttributes.SOURCES).attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
+            transform.getFrom()
+                    .attribute(UserdevAttributes.STAGE, UserdevAttributes.RAW)
+                    .attribute(UserdevAttributes.ROLE, UserdevAttributes.SOURCES)
+                    .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, UserdevAttributes.PREPARED_TYPE);
+            transform.getTo()
+                    .attribute(UserdevAttributes.STAGE, UserdevAttributes.MATERIALIZED)
+                    .attribute(UserdevAttributes.ROLE, UserdevAttributes.SOURCES)
+                    .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
             transform.getParameters().getDecompilerClasspath().from(decompiler);
             transform.getParameters().getLibraries().from(libraries);
         });
         for (var side : List.of("client", "server")) {
             var role = side + "-extra";
             dependencies.registerTransform(SelectPrepared.class, transform -> {
-                transform.getFrom().attribute(UserdevAttributes.STAGE, UserdevAttributes.RAW).attribute(UserdevAttributes.ROLE, role).attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, UserdevAttributes.PREPARED_TYPE);
-                transform.getTo().attribute(UserdevAttributes.STAGE, UserdevAttributes.MATERIALIZED).attribute(UserdevAttributes.ROLE, role).attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
+                transform.getFrom()
+                        .attribute(UserdevAttributes.STAGE, UserdevAttributes.RAW)
+                        .attribute(UserdevAttributes.ROLE, role)
+                        .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, UserdevAttributes.PREPARED_TYPE);
+                transform.getTo()
+                        .attribute(UserdevAttributes.STAGE, UserdevAttributes.MATERIALIZED)
+                        .attribute(UserdevAttributes.ROLE, role)
+                        .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
                 transform.getParameters().getFile().set(role + ".jar");
             });
         }
         dependencies.registerTransform(SelectPrepared.class, transform -> {
-            transform.getFrom().attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, UserdevAttributes.PREPARED_TYPE);
+            transform.getFrom()
+                    .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, UserdevAttributes.PREPARED_TYPE);
             transform.getTo().attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, UserdevAttributes.SRG_TYPE);
             transform.getParameters().getFile().set(PrepareUserdev.MINECRAFT_SRG);
         });
     }
 
-    static String camelCase(String hyphenated) {
-        var name = new StringBuilder();
-        for (var part : hyphenated.split("-")) {
-            name.append(StringUtils.capitalize(part));
-        }
-        return name.toString();
-    }
-
-    private static void configureRun(
-        RunMinecraft task, Side side, UserdevDependency userdev, CachesExtension caches, MinecraftExtension minecraft,
-        boolean offline, Directory runDirectory, Provider<File> natives) {
+    private static void configureRun(RunMinecraft task, Side side, UserdevDependency userdev, CachesExtension caches,
+            MinecraftExtension minecraft, boolean offline, Directory runDirectory, Provider<File> natives) {
         MinecraftRuns.caches(task, caches, minecraft.getVersionMeta(), offline);
         task.getSide().set(side);
         task.getEnv().set(Environment.CLEANROOM);
@@ -597,11 +607,10 @@ public final class UserDevTasks {
         task.getNatives().fileProvider(natives);
     }
 
-    private static NamedDomainObjectProvider<Configuration> sideConfiguration(
-        Project project, UserdevDependency userdev, String role) {
-        var configuration = Objects.config(
-            project, "_cleanroomUserdev" + camelCase(role), "Internal " + role + " userdev resources."
-        );
+    private static NamedDomainObjectProvider<Configuration> sideConfiguration(Project project,
+            UserdevDependency userdev, String role) {
+        var configuration = Configurations.resolvable(project, "_cleanroomUserdev" + Strings.camelCase(role),
+                "Internal " + role + " userdev resources.");
         configuration.configure(value -> value.attributes(attributes -> {
             attributes.attribute(UserdevAttributes.STAGE, UserdevAttributes.MATERIALIZED);
             attributes.attribute(UserdevAttributes.ROLE, role);
@@ -616,24 +625,19 @@ public final class UserDevTasks {
      * The natives the published module lists for this machine's platform. LWJGL 3 loads them off the
      * classpath, and the module publishes one variant per classifier so only this platform's are resolved.
      */
-    private static NamedDomainObjectProvider<Configuration> nativesConfiguration(
-        Project project, UserdevDependency userdev) {
+    private static NamedDomainObjectProvider<Configuration> nativesConfiguration(Project project,
+            UserdevDependency userdev) {
         var platform = Natives.canonical(Platform.current());
         var objects = project.getObjects();
-        var configuration = Objects.config(
-            project, "_cleanroomUserdevNatives", "Internal native libraries for " + platform.id() + "."
-        );
+        var configuration = Configurations.resolvable(project, "_cleanroomUserdevNatives",
+                "Internal native libraries for " + platform.id() + ".");
         configuration.configure(value -> value.attributes(attributes -> {
             attributes.attribute(UserdevAttributes.STAGE, UserdevAttributes.RAW);
             attributes.attribute(UserdevAttributes.ROLE, UserdevAttributes.NATIVES);
-            attributes.attribute(
-                OperatingSystemFamily.OPERATING_SYSTEM_ATTRIBUTE,
-                objects.named(OperatingSystemFamily.class, platform.operatingSystem().id())
-            );
-            attributes.attribute(
-                MachineArchitecture.ARCHITECTURE_ATTRIBUTE,
-                objects.named(MachineArchitecture.class, Natives.machineArchitecture(platform))
-            );
+            attributes.attribute(OperatingSystemFamily.OPERATING_SYSTEM_ATTRIBUTE,
+                    objects.named(OperatingSystemFamily.class, platform.operatingSystem().id()));
+            attributes.attribute(MachineArchitecture.ARCHITECTURE_ATTRIBUTE,
+                    objects.named(MachineArchitecture.class, Natives.machineArchitecture(platform)));
         }));
         project.getDependencies().add(configuration.getName(), rawDependency(userdev, UserdevAttributes.NATIVES));
         return configuration;
@@ -646,25 +650,21 @@ public final class UserDevTasks {
      */
     private static FileCollection hierarchyConfiguration(Project project, UserdevDependency userdev) {
         var objects = project.getObjects();
-        var configuration = Objects.config(
-            project, HIERARCHY_CONFIGURATION, "Internal libraries the deobf renamer resolves types against."
-        );
+        var configuration = Configurations.resolvable(project, HIERARCHY_CONFIGURATION,
+                "Internal libraries the deobf renamer resolves types against.");
         configuration.configure(value -> value.attributes(attributes -> {
-            attributes.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.class, Usage.JAVA_RUNTIME));
-            attributes.attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.class, Category.LIBRARY));
-            attributes.attribute(
-                LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.class, LibraryElements.JAR)
-            );
+            Configurations.javaRuntimeJar(objects, attributes);
             attributes.attribute(UserdevAttributes.STAGE, UserdevAttributes.RAW);
             attributes.attribute(UserdevAttributes.ROLE, UserdevAttributes.CLASSES);
         }));
         project.getDependencies().add(configuration.getName(), rawDependency(userdev, UserdevAttributes.CLASSES));
         var declared = userdev.getModuleDependency();
         return objects.fileCollection()
-            .from(configuration.map(value -> value.getIncoming()
-                .artifactView(view -> view.componentFilter(id -> !(id instanceof ModuleComponentIdentifier module) ||
-                    !(declared.getName().equals(module.getModule()) && declared.getGroup().equals(module.getGroup()))))
-                .getFiles()));
+                .from(configuration.map(value -> value.getIncoming()
+                        .artifactView(view -> view.componentFilter(id -> !(id instanceof ModuleComponentIdentifier module)
+                                || !(declared.getName().equals(module.getModule())
+                                        && declared.getGroup().equals(module.getGroup()))))
+                        .getFiles()));
     }
 
     private static ExternalModuleDependency rawDependency(UserdevDependency userdev, String role) {
@@ -691,11 +691,9 @@ public final class UserDevTasks {
 
         @Override
         public Iterable<String> asArguments() {
-            return List.of(
-                "-AmappingTypes=tsrg", "-AdefaultObfuscationEnv=searge",
-                "-AreobfTsrgFile=" + this.getMappings().get().getAsFile().getAbsolutePath(),
-                "-AoutRefMapFile=" + this.getRefmap().get().getAsFile().getAbsolutePath()
-            );
+            return List.of("-AmappingTypes=tsrg", "-AdefaultObfuscationEnv=searge",
+                    "-AreobfTsrgFile=" + this.getMappings().get().getAsFile().getAbsolutePath(),
+                    "-AoutRefMapFile=" + this.getRefmap().get().getAsFile().getAbsolutePath());
         }
 
     }

@@ -10,11 +10,9 @@
 
 package com.cleanroommc.gradle.api.task.mcp;
 
+import com.cleanroommc.gradle.api.names.CsvNames;
 import com.cleanroommc.gradle.api.names.NamesSource;
 import com.cleanroommc.gradle.api.util.EnumValues;
-
-import de.siegmar.fastcsv.reader.CsvReader;
-import org.apache.commons.io.FileUtils;
 
 import org.gradle.api.DefaultTask;
 import org.gradle.api.InvalidUserDataException;
@@ -33,10 +31,9 @@ import org.gradle.api.tasks.TaskAction;
 import net.minecraftforge.srgutils.IMappingFile;
 import net.minecraftforge.srgutils.IRenamer;
 
-import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.util.HashMap;
-import java.util.Map;
 import javax.inject.Inject;
 
 /**
@@ -54,16 +51,6 @@ public abstract class WriteMappings extends DefaultTask {
     public WriteMappings(ObjectFactory objects) {
         this.direction = objects.property(Direction.class);
         this.format = objects.property(IMappingFile.Format.class);
-    }
-
-    private static void readCsv(File file, Map<String, String> names) {
-        try (var reader = CsvReader.builder().ofNamedCsvRecord(file.toPath())) {
-            for (var record : reader) {
-                names.put(record.getField("searge"), record.getField("name"));
-            }
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to read MCP mapping csv: " + file, e);
-        }
     }
 
     @InputFile
@@ -128,12 +115,11 @@ public abstract class WriteMappings extends DefaultTask {
                 names.putAll(source.fields());
             } else {
                 if (!this.getMethodMappings().isPresent() || !this.getFieldMappings().isPresent()) {
-                    throw new InvalidUserDataException(
-                        "Method and field mappings are required for direction " + direction + "."
-                    );
+                    throw new InvalidUserDataException("Method and field mappings are required for direction "
+                                    + direction + ".");
                 }
-                readCsv(this.getMethodMappings().get().getAsFile(), names);
-                readCsv(this.getFieldMappings().get().getAsFile(), names);
+                CsvNames.read(this.getMethodMappings().get().getAsFile().toPath(), names, null);
+                CsvNames.read(this.getFieldMappings().get().getAsFile().toPath(), names, null);
             }
 
             var notchToMcp = base.rename(new IRenamer() {
@@ -158,9 +144,9 @@ public abstract class WriteMappings extends DefaultTask {
             };
         }
 
-        var outputFile = this.getOutput().get().getAsFile();
-        FileUtils.createParentDirectories(outputFile);
-        result.write(outputFile.toPath(), this.getFormat().get(), false);
+        var output = this.getOutput().get().getAsFile().toPath();
+        Files.createDirectories(output.toAbsolutePath().getParent());
+        result.write(output, this.getFormat().get(), false);
     }
 
     public enum Direction {

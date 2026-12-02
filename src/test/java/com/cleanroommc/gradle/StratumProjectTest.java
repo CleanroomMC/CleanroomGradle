@@ -39,18 +39,16 @@ class StratumProjectTest extends BaseFunctionalTest {
 
     @Test
     void theStratumBlockBuildsAJarOfDataAndAssets() throws IOException {
-        buildScript(
-            PLUGINS +
-                """
-                cleanroom {
-                    stratum {
-                        id = 'examplepack'
-                        name = 'Example Pack'
-                        priority = 10
-                    }
-                }
-                """
-        );
+        buildScript(PLUGINS
+                        + """
+                          cleanroom {
+                              stratum {
+                                  id = 'examplepack'
+                                  name = 'Example Pack'
+                                  priority = 10
+                              }
+                          }
+                          """);
         resource("data/examplepack/recipes/stone.json", "{}");
         resource("assets/examplepack/textures/stone.png", "png");
 
@@ -58,24 +56,20 @@ class StratumProjectTest extends BaseFunctionalTest {
 
         assertThat(output).doesNotContain("> Task :compileJava", "> Task :downloadAssets");
         try (var zip = new ZipFile(jar().toFile())) {
-            assertThat(
-                zip.stream().map(ZipEntry::getName).filter(name -> !name.endsWith("/"))
-            ).containsExactlyInAnyOrder(
-                "META-INF/MANIFEST.MF", "stratum.json", "data/examplepack/recipes/stone.json",
-                "assets/examplepack/textures/stone.png"
-            );
+            assertThat(zip.stream()
+                            .map(ZipEntry::getName)
+                            .filter(name -> !name.endsWith("/"))).containsExactlyInAnyOrder("META-INF/MANIFEST.MF",
+                    "stratum.json", "data/examplepack/recipes/stone.json", "assets/examplepack/textures/stone.png");
         }
-        assertThat(entry("stratum.json")).isEqualTo(
-            """
-            {
-              "schema": 1,
-              "id": "examplepack",
-              "version": "1.0.0",
-              "name": "Example Pack",
-              "priority": 10
-            }
-            """
-        );
+        assertThat(entry("stratum.json")).isEqualTo("""
+                                                    {
+                                                      "schema": 1,
+                                                      "id": "examplepack",
+                                                      "version": "1.0.0",
+                                                      "name": "Example Pack",
+                                                      "priority": 10
+                                                    }
+                                                    """);
         PluginBuild.reused(this.project.runner("build").build().getOutput());
     }
 
@@ -102,27 +96,26 @@ class StratumProjectTest extends BaseFunctionalTest {
         var output = this.project.runner("jar").buildAndFail().getOutput();
 
         assertThat(output)
-            .contains("test-project-1.0.0.jar holds no stratum.json")
-            .contains("test-project-1.0.0.jar holds mod.json")
-            .contains("test-project-1.0.0.jar holds 1 class");
+                .contains("test-project-1.0.0.jar holds no stratum.json")
+                .contains("test-project-1.0.0.jar holds mod.json")
+                .contains("test-project-1.0.0.jar holds 1 class");
         this.project.assertProblem("jar-content");
     }
 
     @Test
     void theJavaPluginFails() throws IOException {
-        buildScript(
-            """
-            plugins {
-                id 'java'
-                id 'com.cleanroommc.cleanroomgradle'
-            }
-            cleanroom.stratum { }
-            """
-        );
+        buildScript("""
+                    plugins {
+                        id 'java'
+                        id 'com.cleanroommc.cleanroomgradle'
+                    }
+                    cleanroom.stratum { }
+                    """);
 
-        assertThat(this.project.runner("help").buildAndFail().getOutput()).contains(
-            "is a stratum, which holds no code, and applies the java plugin"
-        );
+        assertThat(this.project
+                        .runner("help")
+                        .buildAndFail()
+                        .getOutput()).contains("is a stratum, which holds no code, and applies the java plugin");
     }
 
     @Test

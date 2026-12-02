@@ -14,12 +14,13 @@ import com.cleanroommc.gradle.api.deobf.DeobfAttributes;
 import com.cleanroommc.gradle.api.deobf.DeobfHandler;
 import com.cleanroommc.gradle.api.ext.JijExtension;
 import com.cleanroommc.gradle.api.util.CleanroomProblems;
-import com.cleanroommc.gradle.api.util.Objects;
+import com.cleanroommc.gradle.api.util.Configurations;
+import com.cleanroommc.gradle.api.util.IO;
+import com.cleanroommc.gradle.api.util.ModJar;
 import com.cleanroommc.gradle.api.util.dist.ResolvedLibraries;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import org.apache.commons.codec.digest.DigestUtils;
 
 import org.gradle.api.GradleException;
 import org.gradle.api.InvalidUserDataException;
@@ -119,17 +120,15 @@ public final class JarInJar {
     static final String VERSION_RANGE = "Version-Range";
     static final String REQUIRED_BY = "Required-By";
     static final String SHA_256 = "SHA-256";
-    public static final long CONSTANT_TIME = new GregorianCalendar(
-        1980, Calendar.FEBRUARY, 1, 0, 0, 0
-    ).getTimeInMillis();
+    public static final long CONSTANT_TIME = new GregorianCalendar(1980, Calendar.FEBRUARY, 1, 0, 0,
+            0).getTimeInMillis();
 
     private static final Pattern KEY_PART = Pattern.compile("[A-Za-z0-9_][A-Za-z0-9_.+-]*");
-    private static final Pattern MOD_ID = Pattern.compile("[a-z][a-z0-9_]{1,63}");
-    private static final List<String> GAME_PACKAGES = List.of(
-        "net/minecraft/", "net/minecraftforge/", "com/cleanroommc/"
-    );
+    private static final List<String> GAME_PACKAGES = List.of("net/minecraft/", "net/minecraftforge/",
+            "com/cleanroommc/");
     private static final String FORGE_MOD = "Lnet/minecraftforge/fml/common/Mod;";
-    private static final String SHADOW_FIX = "Shade it with Shadow and relocate its packages if the mod needs a version Cleanroom does not ship.";
+    private static final String SHADOW_FIX = "Shade it with Shadow and relocate its packages if the mod needs a "
+            + "version Cleanroom does not ship.";
 
     private static final List<String> QUALIFIERS = List.of("alpha", "beta", "milestone", "rc", "snapshot", "", "sp");
     private static final Pattern VERSION_TOKEN = Pattern.compile("\\d+|[A-Za-z]+");
@@ -156,10 +155,8 @@ public final class JarInJar {
         this.runtime = runtime;
 
         // Declarable as well as resolvable, since jij's dependencies are copied in
-        this.classpath = Objects.config(
-            project, CLASSPATH_CONFIGURATION,
-            "The jij libraries and their runtime graph, as nested into reobfJar output."
-        );
+        this.classpath = Configurations.resolvable(project, CLASSPATH_CONFIGURATION,
+                "The jij libraries and their runtime graph, as nested into reobfJar output.");
         this.classpath.configure(configuration -> {
             configuration.shouldResolveConsistentlyWith(runtime.get());
             var source = runtime.get().getAttributes();
@@ -171,21 +168,18 @@ public final class JarInJar {
             configuration.withDependencies(dependencies -> {
                 for (var dependency : jij.get().getAllDependencies()) {
                     if (dependency instanceof FileCollectionDependency && handler.isDeobfuscated(dependency)) {
-                        var message = "jij deobf(files(...)) cannot be nested, because the SRG-named files are " +
-                            "replaced by their renamed copies before Jar-in-Jar sees them.";
-                        throw CleanroomProblems.throwing(
-                            problems.get().getProblems(), new InvalidUserDataException(message),
-                            CleanroomProblems.JIJ_DEOBF_FILES, message,
-                            "Declare the SRG-named file as jij files(...), and add implementation deobf(files(...)) " +
-                                "for compilation."
-                        );
+                        var message = "jij deobf(files(...)) cannot be nested, because the SRG-named files are "
+                                + "replaced by their renamed copies before Jar-in-Jar sees them.";
+                        throw CleanroomProblems.throwing(problems.get().getProblems(),
+                                new InvalidUserDataException(message), CleanroomProblems.JIJ_DEOBF_FILES, message,
+                                "Declare the SRG-named file as jij files(...), and add implementation "
+                                        + "deobf(files(...)) " + "for compilation.");
                     }
                     if (dependency instanceof ExternalModuleDependency module) {
                         var copy = module.copy();
                         if (handler.isDeobfuscated(module)) {
-                            copy.attributes(attributes -> attributes.attribute(
-                                DeobfAttributes.DEOBFUSCATED, DeobfAttributes.NONE
-                            ));
+                            copy.attributes(attributes -> attributes.attribute(DeobfAttributes.DEOBFUSCATED,
+                                    DeobfAttributes.NONE));
                         }
                         dependencies.add(copy);
                     } else if (dependency instanceof ModuleDependency module) {
@@ -202,11 +196,10 @@ public final class JarInJar {
         var gameModules = ResolvedLibraries.modules(userdevGraph);
         var name = project.getName();
         var requester = project.provider(() -> String.valueOf(project.getGroup()))
-            .map(group -> group.isBlank() ? name : group + ":" + name);
-        this.planner = new Planner(
-            resolved, root, gameModules, extension.getFileIdentities(), extension.getAcknowledgedAgents(),
-            extension.getAcknowledgedSystemLoaders(), requester, project.files(), this.reports
-        );
+                .map(group -> group.isBlank() ? name : group + ":" + name);
+        this.planner = new Planner(resolved, root, gameModules, extension.getFileIdentities(),
+                extension.getAcknowledgedAgents(), extension.getAcknowledgedSystemLoaders(), requester, project.files(),
+                this.reports);
 
         publishOptional(project, jij);
     }
@@ -218,15 +211,12 @@ public final class JarInJar {
      */
     public static void register(Project project) {
         var jij = project.getConfigurations()
-            .dependencyScope(
-                CONFIGURATION,
-                configuration -> configuration.setDescription(
-                    "Libraries nested into reobfJar output, along with their runtime dependencies."
-                )
-            );
+                .dependencyScope(CONFIGURATION,
+                        configuration -> configuration.setDescription("Libraries nested into reobfJar output, along "
+                                        + "with their runtime dependencies."));
         project.getConfigurations()
-            .named(JavaPlugin.IMPLEMENTATION_CONFIGURATION_NAME)
-            .configure(implementation -> implementation.extendsFrom(jij.get()));
+                .named(JavaPlugin.IMPLEMENTATION_CONFIGURATION_NAME)
+                .configure(implementation -> implementation.extendsFrom(jij.get()));
     }
 
     public static void rejectOutsideUserdev(Project project, Problems problems) {
@@ -234,12 +224,11 @@ public final class JarInJar {
         if (jij == null || jij.getDependencies().isEmpty()) {
             return;
         }
-        var message = "jij dependencies are only nested in userdev mode. Loader mode ships libraries through the " +
-            "version JSON.";
-        throw CleanroomProblems.throwing(
-            problems, new InvalidUserDataException(message), CleanroomProblems.JIJ_OUTSIDE_USERDEV, message,
-            "Declare a Cleanroom userdev dependency, or move the jij dependencies to implementation."
-        );
+        var message = "jij dependencies are only nested in userdev mode. Loader mode ships libraries through the "
+                + "version JSON.";
+        throw CleanroomProblems.throwing(problems, new InvalidUserDataException(message),
+                CleanroomProblems.JIJ_OUTSIDE_USERDEV, message,
+                "Declare a Cleanroom userdev dependency, or move the jij dependencies to implementation.");
     }
 
     /**
@@ -252,12 +241,12 @@ public final class JarInJar {
      */
     public static void pin(Project project, Configuration configuration, Provider<ResolvedComponentResult> graph) {
         var constraints = project.getDependencies().getConstraints();
-        configuration.getDependencyConstraints().addAllLater(
-            ResolvedLibraries.modules(graph).map(modules -> modules.stream().map(module -> {
-                var parts = module.split(":");
-                return constraints.create(parts[0] + ":" + parts[1], constraint -> constraint.version(version -> version.strictly(parts[2])));
-            }).toList())
-        );
+        configuration.getDependencyConstraints().addAllLater(ResolvedLibraries.modules(graph)
+                        .map(modules -> modules.stream().map(module -> {
+                            var parts = module.split(":");
+                            return constraints.create(parts[0] + ":" + parts[1],
+                                    constraint -> constraint.version(version -> version.strictly(parts[2])));
+                        }).toList()));
     }
 
     public static boolean referencesGame(File jar) {
@@ -276,8 +265,8 @@ public final class JarInJar {
             text.append(component.getId().getDisplayName()).append('\n');
             for (var dependency : component.getDependencies()) {
                 text.append('\t')
-                    .append(dependency.isConstraint() ? "constraint " : "")
-                    .append(dependency.getRequested().getDisplayName());
+                        .append(dependency.isConstraint() ? "constraint " : "")
+                        .append(dependency.getRequested().getDisplayName());
                 if (dependency instanceof ResolvedDependencyResult resolved) {
                     text.append(" -> ").append(resolved.getSelected().getId().getDisplayName());
                     queue.add(resolved.getSelected());
@@ -288,13 +277,12 @@ public final class JarInJar {
         return text.toString();
     }
 
-    static Plan plan(
-        ResolvedComponentResult root, Collection<ResolvedArtifactResult> artifacts, Settings settings,
-        Reporter reporter) {
+    static Plan plan(ResolvedComponentResult root, Collection<ResolvedArtifactResult> artifacts, Settings settings,
+            Reporter reporter) {
         var byComponent = new LinkedHashMap<ComponentIdentifier, List<ResolvedArtifactResult>>();
         for (var artifact : artifacts) {
             byComponent.computeIfAbsent(artifact.getId().getComponentIdentifier(), _ -> new ArrayList<>())
-                .add(artifact);
+                    .add(artifact);
         }
         var warnings = new ArrayList<Warning>();
         var candidates = new ArrayList<Candidate>();
@@ -336,17 +324,14 @@ public final class JarInJar {
                 Identity identity;
                 if (component.getId() instanceof ModuleComponentIdentifier module) {
                     var coordinate = ResolvedLibraries.coordinate(module, file);
-                    identity = new Identity(
-                        module.getGroup(), module.getModule(), coordinate.classifier(), module.getVersion(), null
-                    );
+                    identity = new Identity(module.getGroup(), module.getModule(), coordinate.classifier(),
+                            module.getVersion(), null);
                 } else {
                     if (version == null || "unspecified".equals(version.getVersion())) {
-                        throw reporter.fail(
-                            CleanroomProblems.JIJ_IDENTITY,
-                            name + " has version 'unspecified', so it cannot be " +
-                                "told apart from another version of itself at runtime.",
-                            "Set version in that project's buildscript or gradle.properties."
-                        );
+                        throw reporter.fail(CleanroomProblems.JIJ_IDENTITY,
+                                name + " has version 'unspecified', so it cannot be "
+                                        + "told apart from another version of itself at runtime.",
+                                "Set version in that project's buildscript or gradle.properties.");
                     }
                     identity = new Identity(version.getGroup(), version.getName(), null, version.getVersion(), null);
                 }
@@ -370,8 +355,8 @@ public final class JarInJar {
         leaves.forEach((leaf, scan) -> unnested(leaf, scan, seen, settings, warnings));
         // Files carry no component of the graph, and are always declared directly
         for (var entry : byComponent.entrySet()) {
-            if (entry.getKey() instanceof ModuleComponentIdentifier ||
-                entry.getKey() instanceof ProjectComponentIdentifier) {
+            if (entry.getKey() instanceof ModuleComponentIdentifier
+                    || entry.getKey() instanceof ProjectComponentIdentifier) {
                 continue;
             }
             for (var artifact : entry.getValue()) {
@@ -394,25 +379,21 @@ public final class JarInJar {
             var path = identity.path();
             var previous = byKey.put(identity.key(), candidate.artifact().getFile().getName());
             if (previous != null || byPath.containsKey(path)) {
-                throw reporter.fail(
-                    CleanroomProblems.JIJ_CLASH,
-                    candidate.artifact().getFile().getName() + " and " +
-                        (previous != null ? previous : byPath.get(path).file().getName()) + " both nest as " +
-                        identity.key() + " at " + path + ".",
-                    "Exclude one of them from jij, or give the file its own coordinates through cleanroom.jij.file."
-                );
+                throw reporter.fail(CleanroomProblems.JIJ_CLASH,
+                        candidate.artifact().getFile().getName() + " and "
+                                + (previous != null ? previous : byPath.get(path).file().getName()) + " both nest as "
+                                + identity.key() + " at " + path + ".",
+                        "Exclude one of them from jij, or give the file its own coordinates through "
+                                + "cleanroom.jij.file.");
             }
-            var metadata = metadata(
-                identity.maven() ? identity.artifact() : null, range(candidate, identity, root, nested, reporter),
-                requesters(candidate, root, nested, settings.requester()), sha256(candidate.artifact().getFile())
-            );
-            byPath.put(
-                path,
-                new Entry(
-                    path, candidate.artifact().getFile(),
-                    candidate.component() == null ? null : candidate.component().getId(), candidate.scan(), metadata
-                )
-            );
+            var metadata = metadata(identity.maven() ? identity.artifact() : null,
+                    range(candidate, identity, root, nested, reporter),
+                    requesters(candidate, root, nested, settings.requester()),
+                    IO.sha256Hex(candidate.artifact().getFile().toPath()));
+            byPath.put(path,
+                    new Entry(path, candidate.artifact().getFile(),
+                            candidate.component() == null ? null : candidate.component().getId(), candidate.scan(),
+                            metadata));
         }
         var entries = List.copyOf(byPath.values());
         overlaps(entries, warnings);
@@ -533,9 +514,9 @@ public final class JarInJar {
                             nestedKeys.add(parts[0] + ":" + parts[1]);
                         }
                     }
-                } else if (name.endsWith(".class") &&
-                    !name.startsWith("META-INF/") &&
-                    !name.endsWith("module-info.class")) {
+                } else if (name.endsWith(".class")
+                        && !name.startsWith("META-INF/")
+                        && !name.endsWith("module-info.class")) {
                     classes.add(name);
                     try (var input = zip.getInputStream(entry)) {
                         facts.read(input.readAllBytes());
@@ -564,14 +545,12 @@ public final class JarInJar {
         if (side == null) {
             side = main.getValue("ModSide");
         }
-        var agent = main.getValue("Premain-Class") != null ||
-            main.getValue("Agent-Class") != null ||
-            main.getValue("Launcher-Agent-Class") != null;
-        return new Scan(
-            kind, modJson == null ? null : string(modJson, "id"), modJson == null ? null : string(modJson, "version"),
-            main.getValue(MAVEN_ARTIFACT), side, agent, facts.systemLoader, facts.gameDependent, nestsJars, nestedKeys,
-            facts.mcpNamed, classes
-        );
+        var agent = main.getValue("Premain-Class") != null
+                || main.getValue("Agent-Class") != null
+                || main.getValue("Launcher-Agent-Class") != null;
+        return new Scan(kind, modJson == null ? null : string(modJson, "id"),
+                modJson == null ? null : string(modJson, "version"), main.getValue(MAVEN_ARTIFACT), side, agent,
+                facts.systemLoader, facts.gameDependent, nestsJars, nestedKeys, facts.mcpNamed, classes);
     }
 
     static void nest(File outer, Plan plan, Problems problems) {
@@ -584,24 +563,19 @@ public final class JarInJar {
         for (var entry : plan.entries()) {
             var shaded = entry.scan().classes().stream().filter(own.classes()::contains).findFirst();
             if (shaded.isPresent()) {
-                throw reporter.fail(
-                    CleanroomProblems.JIJ_SHADED,
-                    outer.getName() + " already holds " + shaded.get() + " from " + entry.file().getName() +
-                        ", which is also nested at " + entry.path() + ".",
-                    "Either nest it or shade it. Relocate the shaded copy with Shadow, or remove it from jij."
-                );
+                throw reporter.fail(CleanroomProblems.JIJ_SHADED,
+                        outer.getName() + " already holds " + shaded.get() + " from " + entry.file().getName()
+                                + ", which is also nested at " + entry.path() + ".",
+                        "Either nest it or shade it. Relocate the shaded copy with Shadow, or remove it from jij.");
             }
             var side = entry.scan().side();
             if (side != null && own.side() != null && opposite(side, own.side())) {
-                report(
-                    List.of(new Warning(
-                        CleanroomProblems.JIJ_SIDE,
-                        entry.path() + " is for the " + side.toLowerCase(Locale.ROOT) + " side, but " +
-                            outer.getName() + " is for the " + own.side().toLowerCase(Locale.ROOT) + " side.",
-                        "Remove it from jij, or check the side its mod.json or ModSide declares."
-                    )),
-                    problems
-                );
+                report(List.of(new Warning(CleanroomProblems.JIJ_SIDE,
+                                entry.path() + " is for the " + side.toLowerCase(Locale.ROOT) + " side, but "
+                                        + outer.getName() + " is for the " + own.side().toLowerCase(Locale.ROOT)
+                                        + " side.",
+                                "Remove it from jij, or check the side its mod.json or ModSide declares.")),
+                        problems);
             }
         }
         var time = FileTime.fromMillis(CONSTANT_TIME);
@@ -611,8 +585,8 @@ public final class JarInJar {
                 names.put(entry.path(), Files.readAllBytes(entry.file().toPath()));
                 names.put(entry.path() + METADATA, manifestText(entry.metadata()).getBytes(StandardCharsets.UTF_8));
                 for (var slash = entry.path().indexOf('/', ROOT.length() - 1);
-                    slash > 0;
-                    slash = entry.path().indexOf('/', slash + 1)) {
+                        slash > 0;
+                        slash = entry.path().indexOf('/', slash + 1)) {
                     names.putIfAbsent(entry.path().substring(0, slash + 1), null);
                 }
             }
@@ -632,16 +606,14 @@ public final class JarInJar {
         }
     }
 
-    static void writeDevList(
-        File list, Plan plan, Set<ResolvedArtifactResult> runtime, File parent, FileCollection runClasspath) {
-        var runtimeFiles = runtime.stream().collect(Collectors.groupingBy(
-            artifact -> artifact.getId().getComponentIdentifier(),
-            Collectors.filtering(
-                // DeobfuscateJar's extracted nested jars, which the second loop lists under their mod
-                artifact -> !artifact.getFile().getPath().contains(DEOBF_NESTED_SUFFIX + File.separator),
-                Collectors.mapping(ResolvedArtifactResult::getFile, Collectors.toList())
-            )
-        ));
+    static void writeDevList(File list, Plan plan, Set<ResolvedArtifactResult> runtime, File parent,
+            FileCollection runClasspath) {
+        var runtimeFiles = runtime.stream().collect(Collectors.groupingBy(artifact -> artifact.getId()
+                        .getComponentIdentifier(),
+                Collectors.filtering(
+                        // DeobfuscateJar's extracted nested jars, which the second loop lists under their mod
+                        artifact -> !artifact.getFile().getPath().contains(DEOBF_NESTED_SUFFIX + File.separator),
+                        Collectors.mapping(ResolvedArtifactResult::getFile, Collectors.toList()))));
         var manifest = new Manifest();
         manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
         for (var entry : plan.entries()) {
@@ -661,7 +633,7 @@ public final class JarInJar {
             }
             try (var input = Files.newInputStream(metadata.toPath())) {
                 manifest.getEntries()
-                    .put(path, section(new File(path.substring(0, marker) + ".jar"), new Manifest(input)));
+                        .put(path, section(new File(path.substring(0, marker) + ".jar"), new Manifest(input)));
             } catch (IOException e) {
                 throw new UncheckedIOException("Failed to read " + metadata, e);
             }
@@ -674,40 +646,34 @@ public final class JarInJar {
         }
     }
 
-    private static void gameLibrary(
-        ResolvedComponentResult component, String shipped, boolean direct, ResolvedComponentResult root,
-        Set<ComponentIdentifier> nested, Reporter reporter, List<Warning> warnings) {
+    private static void gameLibrary(ResolvedComponentResult component, String shipped, boolean direct,
+            ResolvedComponentResult root, Set<ComponentIdentifier> nested, Reporter reporter, List<Warning> warnings) {
         var module = component.getModuleVersion();
         var name = module.getGroup() + ":" + module.getName();
         if (direct) {
-            throw reporter.fail(
-                CleanroomProblems.JIJ_GAME_LIBRARY,
-                name + " ships with Cleanroom at " + shipped + ", and the game copy always wins over a nested one.",
-                "Remove it from jij. " + SHADOW_FIX
-            );
+            throw reporter.fail(CleanroomProblems.JIJ_GAME_LIBRARY,
+                    name + " ships with Cleanroom at " + shipped + ", and the game copy always wins over a nested one.",
+                    "Remove it from jij. " + SHADOW_FIX);
         }
         for (var dependent : component.getDependents()) {
-            if (dependent.isConstraint() ||
-                !requests(dependent, root, nested) ||
-                !(dependent.getRequested() instanceof ModuleComponentSelector selector)) {
+            if (dependent.isConstraint()
+                    || !requests(dependent, root, nested)
+                    || !(dependent.getRequested() instanceof ModuleComponentSelector selector)) {
                 continue;
             }
             var bound = Bound.parse(range(selector.getVersionConstraint()));
             if (bound != null && bound.lower() != null && compareVersions(bound.lower(), shipped) > 0) {
-                warnings.add(new Warning(
-                    CleanroomProblems.JIJ_GAME_LIBRARY,
-                    dependent.getFrom().getId().getDisplayName() + " wants " + name + " " +
-                        selector.getVersionConstraint().getDisplayName() + ", but Cleanroom ships " + shipped +
-                        " and it runs against that.",
-                    SHADOW_FIX
-                ));
+                warnings.add(new Warning(CleanroomProblems.JIJ_GAME_LIBRARY,
+                        dependent.getFrom().getId().getDisplayName() + " wants " + name + " "
+                                + selector.getVersionConstraint().getDisplayName() + ", but Cleanroom ships " + shipped
+                                + " and it runs against that.",
+                        SHADOW_FIX));
             }
         }
     }
 
-    private static void unnested(
-        ResolvedComponentResult leaf, Scan scan, Set<ComponentIdentifier> seen, Settings settings,
-        List<Warning> warnings) {
+    private static void unnested(ResolvedComponentResult leaf, Scan scan, Set<ComponentIdentifier> seen,
+            Settings settings, List<Warning> warnings) {
         for (var dependency : leaf.getDependencies()) {
             if (!(dependency instanceof ResolvedDependencyResult resolved) || resolved.isConstraint()) {
                 continue;
@@ -715,82 +681,72 @@ public final class JarInJar {
             var selected = resolved.getSelected();
             var module = selected.getModuleVersion();
             var key = module == null ? null : module.getGroup() + ":" + module.getName();
-            if (seen.contains(selected.getId()) ||
-                key != null && (settings.gameModules().containsKey(key) || scan.nestedKeys().contains(key))) {
+            if (seen.contains(selected.getId())
+                    || key != null && (settings.gameModules().containsKey(key) || scan.nestedKeys().contains(key))) {
                 continue;
             }
             var name = leaf.getId().getDisplayName();
-            warnings.add(new Warning(
-                CleanroomProblems.JIJ_UNNESTED,
-                name + " depends on " + selected.getId().getDisplayName() + ", which is not nested. Jar-in-Jar does " +
-                    "not follow the dependencies of " + name + ", because it " +
-                    (scan.nestsJars() ? "nests jars of its own." : "references Minecraft, Forge or Cleanroom."),
-                "Add it to jij if " + name + " needs it at runtime, or exclude it from that dependency."
-            ));
+            warnings.add(new Warning(CleanroomProblems.JIJ_UNNESTED,
+                    name + " depends on " + selected.getId().getDisplayName()
+                            + ", which is not nested. Jar-in-Jar does " + "not follow the dependencies of " + name
+                            + ", because it "
+                            + (scan.nestsJars()
+                                    ? "nests jars of its own."
+                                    : "references Minecraft, Forge or Cleanroom."),
+                    "Add it to jij if " + name + " needs it at runtime, or exclude it from that dependency."));
         }
     }
 
-    private static boolean requests(
-        ResolvedDependencyResult dependent, ResolvedComponentResult root, Set<ComponentIdentifier> nested) {
+    private static boolean requests(ResolvedDependencyResult dependent, ResolvedComponentResult root,
+            Set<ComponentIdentifier> nested) {
         var from = dependent.getFrom().getId();
         return from.equals(root.getId()) || nested.contains(from);
     }
 
     private static void notJar(File file, String name, Reporter reporter) {
         if (!file.getName().endsWith(".jar")) {
-            throw reporter.fail(
-                CleanroomProblems.JIJ_NOT_JAR, name + " resolved to " + file.getName() + ", which is not a jar.",
-                "Only jars can be nested. Remove it from jij, or exclude it from the dependency that brings it."
-            );
+            throw reporter.fail(CleanroomProblems.JIJ_NOT_JAR,
+                    name + " resolved to " + file.getName() + ", which is not a jar.",
+                    "Only jars can be nested. Remove it from jij, or exclude it from the dependency that brings it.");
         }
     }
 
-    private static boolean admitKind(
-        Scan scan, String name, boolean direct, Reporter reporter, List<Warning> warnings) {
+    private static boolean admitKind(Scan scan, String name, boolean direct, Reporter reporter,
+            List<Warning> warnings) {
         if (scan.kind() == Kind.LIBRARY || scan.kind() == Kind.CLEANROOM_LIBRARY) {
             return true;
         }
         if (direct) {
-            throw reporter.fail(
-                CleanroomProblems.JIJ_NOT_LIBRARY,
-                name + " is " + scan.kind().description + ", and Jar-in-Jar only carries libraries.",
-                "Declare it on compileOnly or runtimeOnly instead, and add a requires relation for it in mod.json " +
-                    "so the player installs it on their own."
-            );
+            throw reporter.fail(CleanroomProblems.JIJ_NOT_LIBRARY,
+                    name + " is " + scan.kind().description + ", and Jar-in-Jar only carries libraries.",
+                    "Declare it on compileOnly or runtimeOnly instead, and add a requires relation for it in mod.json "
+                            + "so the player installs it on their own.");
         }
-        warnings.add(new Warning(
-            CleanroomProblems.JIJ_NOT_LIBRARY,
-            name + " is " + scan.kind().description + ", so it and its dependencies are not nested.",
-            "Add a requires relation for it in mod.json so the player installs it on their own."
-        ));
+        warnings.add(new Warning(CleanroomProblems.JIJ_NOT_LIBRARY,
+                name + " is " + scan.kind().description + ", so it and its dependencies are not nested.",
+                "Add a requires relation for it in mod.json so the player installs it on their own."));
         return false;
     }
 
-    private static void admitContents(
-        Scan scan, Identity identity, String name, Settings settings, Reporter reporter, List<Warning> warnings) {
+    private static void admitContents(Scan scan, Identity identity, String name, Settings settings, Reporter reporter,
+            List<Warning> warnings) {
         if (scan.agent() && !settings.agents().contains(identity.module())) {
-            throw reporter.fail(
-                CleanroomProblems.JIJ_AGENT,
-                name + " is a Java agent. Nested jars load in the game class loader and are never attached.",
-                "Add cleanroom.jij { acknowledgeAgent '" + identity.module() + "' } if it works without being " +
-                    "attached, or remove it from jij."
-            );
+            throw reporter.fail(CleanroomProblems.JIJ_AGENT,
+                    name + " is a Java agent. Nested jars load in the game class loader and are never attached.",
+                    "Add cleanroom.jij { acknowledgeAgent '" + identity.module() + "' } if it works without being "
+                            + "attached, or remove it from jij.");
         }
         if (scan.systemLoader() && !settings.systemLoaders().contains(identity.module())) {
-            warnings.add(new Warning(
-                CleanroomProblems.JIJ_SYSTEM_LOADER,
-                name + " calls ClassLoader.getSystemClassLoader, which cannot see nested jars or the game.",
-                "Check it falls back to another loader, then add cleanroom.jij { acknowledgeSystemLoader '" +
-                    identity.module() + "' }."
-            ));
+            warnings.add(new Warning(CleanroomProblems.JIJ_SYSTEM_LOADER,
+                    name + " calls ClassLoader.getSystemClassLoader, which cannot see nested jars or the game.",
+                    "Check it falls back to another loader, then add cleanroom.jij { acknowledgeSystemLoader '"
+                            + identity.module() + "' }."));
         }
         if (scan.mcpNamed()) {
-            throw reporter.fail(
-                CleanroomProblems.JIJ_MCP_NAMED,
-                name + " references Minecraft by MCP names, which do not exist at runtime.",
-                "Nest its SRG-named jar. Use jij deobf(...) for a module published SRG-named, or apply " +
-                    "CleanroomGradle in userdev mode to the project that builds it."
-            );
+            throw reporter.fail(CleanroomProblems.JIJ_MCP_NAMED,
+                    name + " references Minecraft by MCP names, which do not exist at runtime.",
+                    "Nest its SRG-named jar. Use jij deobf(...) for a module published SRG-named, or apply "
+                            + "CleanroomGradle in userdev mode to the project that builds it.");
         }
     }
 
@@ -802,40 +758,35 @@ public final class JarInJar {
             if (parts.length == 3 || parts.length == 4) {
                 return new Identity(parts[0], parts[1], parts.length == 4 ? parts[3] : null, parts[2], null);
             }
-            throw reporter.fail(
-                CleanroomProblems.JIJ_IDENTITY,
-                file.getName() + " names itself '" + coordinates + "', which is not group:name:version[:classifier].",
-                "Give it coordinates through cleanroom.jij.file('" + file.getName() + "', 'group:name:version')."
-            );
+            throw reporter.fail(CleanroomProblems.JIJ_IDENTITY,
+                    file.getName() + " names itself '" + coordinates
+                            + "', which is not group:name:version[:classifier].",
+                    "Give it coordinates through cleanroom.jij.file('" + file.getName() + "', 'group:name:version').");
         }
         if (scan.kind() == Kind.CLEANROOM_LIBRARY && scan.modId() != null && present(scan.modVersion())) {
             return new Identity(null, null, null, scan.modVersion(), scan.modId());
         }
-        throw reporter.fail(
-            CleanroomProblems.JIJ_IDENTITY,
-            file.getName() + " has no identity. It has no Maven-Artifact in its manifest, and no mod.json id.",
-            "Declare it as jij cleanroom.jij.file('" + file.getName() + "', 'group:name:version')."
-        );
+        throw reporter.fail(CleanroomProblems.JIJ_IDENTITY,
+                file.getName() + " has no identity. It has no Maven-Artifact in its manifest, and no mod.json id.",
+                "Declare it as jij cleanroom.jij.file('" + file.getName() + "', 'group:name:version').");
     }
 
     private static void validate(Identity identity, String name, Reporter reporter) {
-        var valid = present(identity.version()) &&
-            KEY_PART.matcher(identity.version()).matches() &&
-            (identity.maven()
-                ? identity.group() != null &&
-                    KEY_PART.matcher(identity.group()).matches() &&
-                    KEY_PART.matcher(identity.name()).matches() &&
-                    (identity.classifier() == null || KEY_PART.matcher(identity.classifier()).matches())
-                : MOD_ID.matcher(identity.modId()).matches());
+        var valid = present(identity.version())
+                && KEY_PART.matcher(identity.version()).matches()
+                && (identity.maven()
+                        ? identity.group() != null
+                                && KEY_PART.matcher(identity.group()).matches()
+                                && KEY_PART.matcher(identity.name()).matches()
+                                && (identity.classifier() == null || KEY_PART.matcher(identity.classifier()).matches())
+                        : ModJar.ID.matcher(identity.modId()).matches());
         if (!valid) {
-            throw reporter.fail(
-                CleanroomProblems.JIJ_IDENTITY,
-                name + " nests as '" +
-                    (identity.maven() ? identity.artifact() : identity.modId() + " " + identity.version()) +
-                    "', which is not a valid identity.",
-                "Group, name, version and classifier may only hold letters, digits, '_', '.', '+' and '-'. " +
-                    "A mod id matches [a-z][a-z0-9_]{1,63}."
-            );
+            throw reporter.fail(CleanroomProblems.JIJ_IDENTITY,
+                    name + " nests as '"
+                            + (identity.maven() ? identity.artifact() : identity.modId() + " " + identity.version())
+                            + "', which is not a valid identity.",
+                    "Group, name, version and classifier may only hold letters, digits, '_', '.', '+' and '-'. "
+                            + "A mod id matches [a-z][a-z0-9_]{1,63}.");
         }
     }
 
@@ -843,8 +794,8 @@ public final class JarInJar {
         return version != null && !version.isBlank() && !version.contains("${");
     }
 
-    private static List<String> requesters(
-        Candidate candidate, ResolvedComponentResult root, Set<ComponentIdentifier> nested, String outer) {
+    private static List<String> requesters(Candidate candidate, ResolvedComponentResult root,
+            Set<ComponentIdentifier> nested, String outer) {
         if (candidate.component() == null) {
             return List.of(outer);
         }
@@ -854,18 +805,15 @@ public final class JarInJar {
                 continue;
             }
             var from = dependent.getFrom();
-            names.add(
-                from.getId().equals(root.getId())
-                    ? outer
-                    : from.getModuleVersion().getGroup() + ":" + from.getModuleVersion().getName()
-            );
+            names.add(from.getId().equals(root.getId())
+                            ? outer
+                            : from.getModuleVersion().getGroup() + ":" + from.getModuleVersion().getName());
         }
         return List.copyOf(names);
     }
 
-    private static String range(
-        Candidate candidate, Identity identity, ResolvedComponentResult root, Set<ComponentIdentifier> nested,
-        Reporter reporter) {
+    private static String range(Candidate candidate, Identity identity, ResolvedComponentResult root,
+            Set<ComponentIdentifier> nested, Reporter reporter) {
         var floor = "[" + identity.version() + ",)";
         if (candidate.component() == null) {
             return floor;
@@ -873,9 +821,9 @@ public final class JarInJar {
         var ranges = new ArrayList<String>();
         var asked = new TreeSet<String>();
         for (var dependent : candidate.component().getDependents()) {
-            if (!dependent.isConstraint() &&
-                requests(dependent, root, nested) &&
-                dependent.getRequested() instanceof ModuleComponentSelector selector) {
+            if (!dependent.isConstraint()
+                    && requests(dependent, root, nested)
+                    && dependent.getRequested() instanceof ModuleComponentSelector selector) {
                 var range = range(selector.getVersionConstraint());
                 if (range != null) {
                     ranges.add(range);
@@ -889,13 +837,11 @@ public final class JarInJar {
         var intersected = intersect(ranges);
         var bound = Bound.parse(intersected);
         if (intersected == null || bound != null && !bound.contains(identity.version())) {
-            throw reporter.fail(
-                CleanroomProblems.JIJ_RANGE,
-                identity.key() + " resolved to " + identity.version() + ", which not every requester accepts, so " +
-                    "Bedrock would refuse it at launch. " + String.join(", ", asked) + ".",
-                "Align the versions its requesters ask for, or remove the constraint, platform or forced version " +
-                    "that moved it."
-            );
+            throw reporter.fail(CleanroomProblems.JIJ_RANGE,
+                    identity.key() + " resolved to " + identity.version() + ", which not every requester accepts, so "
+                            + "Bedrock would refuse it at launch. " + String.join(", ", asked) + ".",
+                    "Align the versions its requesters ask for, or remove the constraint, platform or forced version "
+                            + "that moved it.");
         }
         return intersected;
     }
@@ -911,10 +857,9 @@ public final class JarInJar {
                 }
             }
         }
-        shared.forEach((pair, example) -> warnings.add(new Warning(
-            CleanroomProblems.JIJ_OVERLAP, pair + " hold the same classes, such as " + example + ".",
-            "Exclude one of them from jij. Only one copy of each class loads."
-        )));
+        shared.forEach((pair, example) -> warnings.add(new Warning(CleanroomProblems.JIJ_OVERLAP,
+                pair + " hold the same classes, such as " + example + ".",
+                "Exclude one of them from jij. Only one copy of each class loads.")));
     }
 
     private static boolean isRange(String version) {
@@ -972,14 +917,6 @@ public final class JarInJar {
         return rank < 0 ? QUALIFIERS.indexOf("snapshot") : rank;
     }
 
-    private static String sha256(File file) {
-        try (var input = Files.newInputStream(file.toPath())) {
-            return DigestUtils.sha256Hex(input);
-        } catch (IOException e) {
-            throw new UncheckedIOException("Failed to hash " + file, e);
-        }
-    }
-
     private static String string(JsonObject object, String member) {
         var value = object.get(member);
         return value == null || !value.isJsonPrimitive() ? null : value.getAsString();
@@ -1013,50 +950,47 @@ public final class JarInJar {
     }
 
     private static Reporter reporter(Problems problems) {
-        return (id, details, solution) -> CleanroomProblems.throwing(
-            problems, new GradleException(details + " " + solution), id, details, solution
-        );
+        return (id, details, solution) -> CleanroomProblems.throwing(problems,
+                new GradleException(details + " " + solution), id, details, solution);
     }
 
-    private static void publishOptional(Project project, NamedDomainObjectProvider<?> jij) {
+    private static void publishOptional(Project project, NamedDomainObjectProvider<Configuration> jij) {
         // Module metadata keeps them as runtime dependencies, so only the POM marks them
-        var direct = project.provider(() -> ((Configuration) jij.get())
-            .getDependencies()
-            .stream()
-            .filter(ModuleDependency.class::isInstance)
-            .map(dependency -> dependency.getGroup() + ":" + dependency.getName())
-            .collect(Collectors.toSet()));
-        project.getPluginManager().withPlugin(
-            "maven-publish",
-            _ -> project.getExtensions()
-                .getByType(PublishingExtension.class)
-                .getPublications()
-                .withType(MavenPublication.class)
-                .configureEach(publication -> publication.getPom().withXml(xml -> {
-                    var modules = direct.get();
-                    var nodes = xml.asElement().getElementsByTagName("dependency");
-                    for (var i = 0; i < nodes.getLength(); i++) {
-                        var node = (org.w3c.dom.Element) nodes.item(i);
-                        var group = node.getElementsByTagName("groupId").item(0).getTextContent();
-                        var artifact = node.getElementsByTagName("artifactId").item(0).getTextContent();
-                        if (!modules.contains(group + ":" + artifact)) {
-                            continue;
-                        }
-                        var optional = node.getElementsByTagName("optional");
-                        if (optional.getLength() > 0) {
-                            optional.item(0).setTextContent("true");
-                        } else {
-                            var element = node.getOwnerDocument().createElement("optional");
-                            element.setTextContent("true");
-                            node.appendChild(element);
-                        }
-                    }
-                }))
-        );
+        var direct = project.provider(() -> jij.get()
+                .getDependencies()
+                .stream()
+                .filter(ModuleDependency.class::isInstance)
+                .map(dependency -> dependency.getGroup() + ":" + dependency.getName())
+                .collect(Collectors.toSet()));
+        project.getPluginManager().withPlugin("maven-publish",
+                _ -> project.getExtensions()
+                        .getByType(PublishingExtension.class)
+                        .getPublications()
+                        .withType(MavenPublication.class)
+                        .configureEach(publication -> publication.getPom().withXml(xml -> {
+                            var modules = direct.get();
+                            var nodes = xml.asElement().getElementsByTagName("dependency");
+                            for (var i = 0; i < nodes.getLength(); i++) {
+                                var node = (org.w3c.dom.Element) nodes.item(i);
+                                var group = node.getElementsByTagName("groupId").item(0).getTextContent();
+                                var artifact = node.getElementsByTagName("artifactId").item(0).getTextContent();
+                                if (!modules.contains(group + ":" + artifact)) {
+                                    continue;
+                                }
+                                var optional = node.getElementsByTagName("optional");
+                                if (optional.getLength() > 0) {
+                                    optional.item(0).setTextContent("true");
+                                } else {
+                                    var element = node.getOwnerDocument().createElement("optional");
+                                    element.setTextContent("true");
+                                    node.appendChild(element);
+                                }
+                            }
+                        })));
     }
 
-    private static <T> void copyAttribute(
-        Project project, AttributeContainer from, AttributeContainer to, Attribute<T> key) {
+    private static <T> void copyAttribute(Project project, AttributeContainer from, AttributeContainer to,
+            Attribute<T> key) {
         to.attributeProvider(key, project.provider(() -> from.getAttribute(key)));
     }
 
@@ -1074,8 +1008,8 @@ public final class JarInJar {
         task.usesService(this.reports);
         // With the jars' contents, these decide each entry's path and metadata, so a cache hit cannot restore a stale jar
         task.getInputs()
-            .files((Callable<Object>) () -> enabled.get() ? classpath : List.of())
-            .withPropertyName("jijClasspath");
+                .files((Callable<Object>) () -> enabled.get() ? classpath : List.of())
+                .withPropertyName("jijClasspath");
         task.getInputs().property("jijEnabled", enabled);
         task.getInputs().property("jijGraph", enabled.map(active -> active ? describe(planner.root.get()) : ""));
         task.getInputs()
@@ -1099,8 +1033,8 @@ public final class JarInJar {
      * @param listFile  where the list is written
      * @param mcpToSrg  the MCP to SRG mappings, which find MCP-named nested jars
      */
-    public void listForRun(
-        JavaExec task, Provider<SourceSet> sourceSet, Provider<RegularFile> listFile, FileCollection mcpToSrg) {
+    public void listForRun(JavaExec task, Provider<SourceSet> sourceSet, Provider<RegularFile> listFile,
+            FileCollection mcpToSrg) {
         var planner = this.planner.withMappings(mcpToSrg);
         // The collection rather than its resolved provider, so transforms still run when the task does
         var runtime = this.runtime.get().getIncoming().getArtifacts();
@@ -1118,7 +1052,8 @@ public final class JarInJar {
             }
             var resolved = planner.plan();
             report(resolved.warnings(), planner.problems());
-            writeDevList(listFile.get().getAsFile(), resolved, runtime.getArtifacts(), parent.get(), ((JavaExec) t).getClasspath());
+            writeDevList(listFile.get().getAsFile(), resolved, runtime.getArtifacts(), parent.get(),
+                    ((JavaExec) t).getClasspath());
         });
     }
 
@@ -1144,30 +1079,26 @@ public final class JarInJar {
 
     }
 
-    record Settings(
-        Map<String, String> gameModules,
-        Map<String, String> fileIdentities,
-        Set<String> agents,
-        Set<String> systemLoaders,
-        String requester,
-        IMappingFile mcpToSrg) { }
+    record Settings(Map<String, String> gameModules,
+            Map<String, String> fileIdentities,
+            Set<String> agents,
+            Set<String> systemLoaders,
+            String requester,
+            IMappingFile mcpToSrg) { }
 
-    private record Planner(
-        Provider<Set<ResolvedArtifactResult>> artifacts,
-        Provider<ResolvedComponentResult> root,
-        Provider<List<String>> gameModules,
-        Provider<Map<String, String>> fileIdentities,
-        Provider<Set<String>> agents,
-        Provider<Set<String>> systemLoaders,
-        Provider<String> requester,
-        FileCollection mcpToSrg,
-        Provider<Reports> reports) {
+    private record Planner(Provider<Set<ResolvedArtifactResult>> artifacts,
+            Provider<ResolvedComponentResult> root,
+            Provider<List<String>> gameModules,
+            Provider<Map<String, String>> fileIdentities,
+            Provider<Set<String>> agents,
+            Provider<Set<String>> systemLoaders,
+            Provider<String> requester,
+            FileCollection mcpToSrg,
+            Provider<Reports> reports) {
 
         Planner withMappings(FileCollection mappings) {
-            return new Planner(
-                this.artifacts, this.root, this.gameModules, this.fileIdentities, this.agents, this.systemLoaders,
-                this.requester, mappings, this.reports
-            );
+            return new Planner(this.artifacts, this.root, this.gameModules, this.fileIdentities, this.agents,
+                    this.systemLoaders, this.requester, mappings, this.reports);
         }
 
         Plan plan() {
@@ -1183,10 +1114,8 @@ public final class JarInJar {
             }
             var mappings = this.mcpToSrg.getSingleFile();
             try {
-                var settings = new Settings(
-                    games, this.fileIdentities.get(), this.agents.get(), this.systemLoaders.get(), this.requester.get(),
-                    IMappingFile.load(mappings)
-                );
+                var settings = new Settings(games, this.fileIdentities.get(), this.agents.get(),
+                        this.systemLoaders.get(), this.requester.get(), IMappingFile.load(mappings));
                 return JarInJar.plan(root, artifacts, settings, reporter(problems()));
             } catch (IOException e) {
                 throw new UncheckedIOException("Failed to read " + mappings, e);
@@ -1213,8 +1142,8 @@ public final class JarInJar {
 
         String key() {
             return maven()
-                ? this.group + ":" + this.name + (this.classifier == null ? "" : ":" + this.classifier)
-                : this.modId;
+                    ? this.group + ":" + this.name + (this.classifier == null ? "" : ":" + this.classifier)
+                    : this.modId;
         }
 
         String module() {
@@ -1223,24 +1152,23 @@ public final class JarInJar {
 
         String path() {
             return maven()
-                ? ROOT + this.group + "/" + this.name + "-" + this.version +
-                    (this.classifier == null ? "" : "-" + this.classifier) + ".jar"
-                : ROOT + this.modId + "-" + this.version + ".jar";
+                    ? ROOT + this.group + "/" + this.name + "-" + this.version
+                            + (this.classifier == null ? "" : "-" + this.classifier) + ".jar"
+                    : ROOT + this.modId + "-" + this.version + ".jar";
         }
 
         String artifact() {
-            return this.group + ":" + this.name + ":" + this.version +
-                (this.classifier == null ? "" : ":" + this.classifier);
+            return this.group + ":" + this.name + ":" + this.version
+                    + (this.classifier == null ? "" : ":" + this.classifier);
         }
 
     }
 
-    private record Candidate(
-        ResolvedComponentResult component,
-        ResolvedArtifactResult artifact,
-        Scan scan,
-        Identity identity,
-        boolean direct) { }
+    private record Candidate(ResolvedComponentResult component,
+            ResolvedArtifactResult artifact,
+            Scan scan,
+            Identity identity,
+            boolean direct) { }
 
     record Bound(String lower, boolean lowerInclusive, String upper, boolean upperInclusive) {
 
@@ -1258,9 +1186,8 @@ public final class JarInJar {
             if (parts.length != 2 || (open != '[' && open != '(') || (close != ']' && close != ')')) {
                 return null;
             }
-            return new Bound(
-                parts[0].isEmpty() ? null : parts[0], open == '[', parts[1].isEmpty() ? null : parts[1], close == ']'
-            );
+            return new Bound(parts[0].isEmpty() ? null : parts[0], open == '[', parts[1].isEmpty() ? null : parts[1],
+                    close == ']');
         }
 
         @Override
@@ -1268,33 +1195,34 @@ public final class JarInJar {
             if (this.lower != null && this.lower.equals(this.upper)) {
                 return "[" + this.lower + "]";
             }
-            return (this.lowerInclusive && this.lower != null ? "[" : "(") + (this.lower == null ? "" : this.lower) +
-                "," + (this.upper == null ? "" : this.upper) + (this.upperInclusive && this.upper != null ? "]" : ")");
+            return (this.lowerInclusive && this.lower != null ? "[" : "(") + (this.lower == null ? "" : this.lower)
+                    + "," + (this.upper == null ? "" : this.upper)
+                    + (this.upperInclusive && this.upper != null ? "]" : ")");
         }
 
         boolean contains(String version) {
             var lowerOrder = this.lower == null ? 1 : compareVersions(version, this.lower);
             var upperOrder = this.upper == null ? -1 : compareVersions(version, this.upper);
-            return (lowerOrder > 0 || lowerOrder == 0 && this.lowerInclusive) &&
-                (upperOrder < 0 || upperOrder == 0 && this.upperInclusive);
+            return (lowerOrder > 0 || lowerOrder == 0 && this.lowerInclusive)
+                    && (upperOrder < 0 || upperOrder == 0 && this.upperInclusive);
         }
 
         Bound intersect(Bound other) {
             // A missing bound is open, so the other side's bound always wins
             var lowerOrder = this.lower == null
-                ? -1
-                : other.lower == null ? 1 : compareVersions(this.lower, other.lower);
+                    ? -1
+                    : other.lower == null ? 1 : compareVersions(this.lower, other.lower);
             var lower = lowerOrder >= 0 ? this.lower : other.lower;
             var lowerInclusive = lowerOrder > 0
-                ? this.lowerInclusive
-                : lowerOrder < 0 ? other.lowerInclusive : this.lowerInclusive && other.lowerInclusive;
+                    ? this.lowerInclusive
+                    : lowerOrder < 0 ? other.lowerInclusive : this.lowerInclusive && other.lowerInclusive;
             var upperOrder = this.upper == null
-                ? 1
-                : other.upper == null ? -1 : compareVersions(this.upper, other.upper);
+                    ? 1
+                    : other.upper == null ? -1 : compareVersions(this.upper, other.upper);
             var upper = upperOrder <= 0 ? this.upper : other.upper;
             var upperInclusive = upperOrder < 0
-                ? this.upperInclusive
-                : upperOrder > 0 ? other.upperInclusive : this.upperInclusive && other.upperInclusive;
+                    ? this.upperInclusive
+                    : upperOrder > 0 ? other.upperInclusive : this.upperInclusive && other.upperInclusive;
             if (lower != null && upper != null) {
                 var order = compareVersions(lower, upper);
                 if (order > 0 || order == 0 && !(lowerInclusive && upperInclusive)) {
@@ -1306,19 +1234,18 @@ public final class JarInJar {
 
     }
 
-    record Scan(
-        Kind kind,
-        String modId,
-        String modVersion,
-        String mavenArtifact,
-        String side,
-        boolean agent,
-        boolean systemLoader,
-        boolean gameDependent,
-        boolean nestsJars,
-        Set<String> nestedKeys,
-        boolean mcpNamed,
-        Set<String> classes) {
+    record Scan(Kind kind,
+            String modId,
+            String modVersion,
+            String mavenArtifact,
+            String side,
+            boolean agent,
+            boolean systemLoader,
+            boolean gameDependent,
+            boolean nestsJars,
+            Set<String> nestedKeys,
+            boolean mcpNamed,
+            Set<String> classes) {
 
         boolean leaf() {
             return this.gameDependent || this.nestsJars;
@@ -1353,56 +1280,52 @@ public final class JarInJar {
                     case 9, 10, 11 -> {
                         var owner = reader.readClass(offset, buffer);
                         var nameAndType = reader.getItem(reader.readUnsignedShort(offset + 2));
-                        member(
-                            reader.readByte(offset - 1) == 9, owner, reader.readUTF8(nameAndType, buffer),
-                            reader.readUTF8(nameAndType + 2, buffer)
-                        );
+                        member(reader.readByte(offset - 1) == 9, owner, reader.readUTF8(nameAndType, buffer),
+                                reader.readUTF8(nameAndType + 2, buffer));
                     }
                     default -> { }
                 }
             }
-            reader.accept(
-                new ClassVisitor(Opcodes.ASM9) {
+            reader.accept(new ClassVisitor(Opcodes.ASM9) {
 
-                    @Override
-                    public void visit(
-                        int version, int access, String name, String signature, String superName, String[] interfaces) {
-                        reference(superName);
-                        reference(signature);
-                        if (interfaces != null) {
-                            for (var type : interfaces) {
-                                reference(type);
+                        @Override
+                        public void visit(int version, int access, String name, String signature, String superName,
+                                String[] interfaces) {
+                            reference(superName);
+                            reference(signature);
+                            if (interfaces != null) {
+                                for (var type : interfaces) {
+                                    reference(type);
+                                }
                             }
                         }
-                    }
 
-                    @Override
-                    public AnnotationVisitor visitAnnotation(String descriptor, boolean visible) {
-                        if (FORGE_MOD.equals(descriptor)) {
-                            forgeMod = true;
+                        @Override
+                        public AnnotationVisitor visitAnnotation(String descriptor, boolean visible) {
+                            if (FORGE_MOD.equals(descriptor)) {
+                                forgeMod = true;
+                            }
+                            return null;
                         }
-                        return null;
-                    }
 
-                    @Override
-                    public FieldVisitor visitField(
-                        int access, String name, String descriptor, String signature, Object value) {
-                        reference(descriptor);
-                        reference(signature);
-                        return null;
-                    }
+                        @Override
+                        public FieldVisitor visitField(int access, String name, String descriptor, String signature,
+                                Object value) {
+                            reference(descriptor);
+                            reference(signature);
+                            return null;
+                        }
 
-                    @Override
-                    public MethodVisitor visitMethod(
-                        int access, String name, String descriptor, String signature, String[] exceptions) {
-                        reference(descriptor);
-                        reference(signature);
-                        return null;
-                    }
+                        @Override
+                        public MethodVisitor visitMethod(int access, String name, String descriptor, String signature,
+                                String[] exceptions) {
+                            reference(descriptor);
+                            reference(signature);
+                            return null;
+                        }
 
-                },
-                ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES
-            );
+                    },
+                    ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         }
 
         private void reference(String text) {

@@ -34,8 +34,8 @@ public final class LaunchArguments {
     private final RuleContext context;
     private final Substitutions substitutions;
 
-    public LaunchArguments(
-        VersionJson meta, Map<String, String> substitutions, Platform platform, Consumer<String> warn) {
+    public LaunchArguments(VersionJson meta, Map<String, String> substitutions, Platform platform,
+            Consumer<String> warn) {
         this.meta = meta;
         this.context = RuleContext.of(platform);
         var warned = new HashSet<String>();
@@ -49,11 +49,11 @@ public final class LaunchArguments {
 
     // Broad, but meh
     private static boolean shouldSkipJvmArgument(String raw) {
-        return raw.equals("-cp") ||
-            raw.equals("-classpath") ||
-            raw.equals("--class-path") ||
-            raw.contains("${classpath}") ||
-            raw.startsWith("-Djava.library.path=");
+        return raw.equals("-cp")
+                || raw.equals("-classpath")
+                || raw.equals("--class-path")
+                || raw.contains("${classpath}")
+                || raw.startsWith("-Djava.library.path=");
     }
 
     public boolean hasGameArguments() {

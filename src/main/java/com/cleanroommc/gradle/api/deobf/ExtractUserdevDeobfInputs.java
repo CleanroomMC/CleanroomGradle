@@ -44,10 +44,9 @@ public abstract class ExtractUserdevDeobfInputs implements TransformAction<Trans
         var output = outputs.dir("userdev-deobf-inputs");
         try {
             if (!IO.extractEntry(input, layout.srgToMcp(), output.toPath().resolve(UserdevConfig.SRG2MCP))) {
-                throw new InvalidUserDataException(
-                    input + " does not contain " + layout.srgToMcp() +
-                        ". Use a userdev artifact produced by a CleanroomGradle version that supports native deobf()."
-                );
+                throw new InvalidUserDataException(input + " does not contain " + layout.srgToMcp()
+                                + ". Use a userdev artifact produced by a CleanroomGradle version that supports "
+                                + "native deobf().");
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Could not extract deobf inputs from " + input, e);

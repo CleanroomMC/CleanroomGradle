@@ -23,12 +23,10 @@ class BootListResourceTest extends BaseFunctionalTest {
 
     @Test
     void theBootListIsAResource() throws IOException {
-        this.project.loader(
-            """
-            // Neither Minecraft nor the loader gets built
-            tasks.named('writeBootList') { classes = layout.projectDirectory.dir('classes') }
-            """
-        );
+        this.project.loader("""
+                            // Neither Minecraft nor the loader gets built
+                            tasks.named('writeBootList') { classes = layout.projectDirectory.dir('classes') }
+                            """);
 
         this.project.runner("processResources").build();
 
@@ -39,12 +37,10 @@ class BootListResourceTest extends BaseFunctionalTest {
     void assigningTheResourceDirectoriesFails() throws IOException {
         Files.createDirectories(this.projectDir.resolve("src/main/resources"));
         Files.writeString(this.projectDir.resolve("src/main/resources/log4j2.xml"), "");
-        this.project.loader(
-            """
-            tasks.named('writeBootList') { classes = layout.projectDirectory.dir('classes') }
-            sourceSets.main.resources.srcDirs = ['src/main/resources']
-            """
-        );
+        this.project.loader("""
+                            tasks.named('writeBootList') { classes = layout.projectDirectory.dir('classes') }
+                            sourceSets.main.resources.srcDirs = ['src/main/resources']
+                            """);
 
         var output = this.project.runner("processResources").buildAndFail().getOutput();
 

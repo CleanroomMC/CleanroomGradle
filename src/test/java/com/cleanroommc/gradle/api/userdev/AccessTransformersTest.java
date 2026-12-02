@@ -61,158 +61,142 @@ class AccessTransformersTest {
 
     @Test
     void widensFieldsAndKeepsLines() throws IOException {
-        var file = apply(
-            "a/Block.java",
-            """
-            package a;
+        var file = apply("a/Block.java",
+                """
+                package a;
 
-            public class Block {
-                private int x;
-                @Deprecated
-                private static final int Y = 0;
-                int z;
-                protected final int w = 0;
-            }
-            """,
-            """
-            public a.Block x
-            public-f a.Block Y
-            protected a.Block z
-            protected a.Block w
-            """
-        );
+                public class Block {
+                    private int x;
+                    @Deprecated
+                    private static final int Y = 0;
+                    int z;
+                    protected final int w = 0;
+                }
+                """,
+                """
+                public a.Block x
+                public-f a.Block Y
+                protected a.Block z
+                protected a.Block w
+                """);
 
-        assertThat(file).isEqualTo(
-            """
-            package a;
+        assertThat(file).isEqualTo("""
+                                   package a;
 
-            public class Block {
-                public int x;
-                @Deprecated
-                public static int Y = 0;
-                protected int z;
-                protected final int w = 0;
-            }
-            """
-        );
+                                   public class Block {
+                                       public int x;
+                                       @Deprecated
+                                       public static int Y = 0;
+                                       protected int z;
+                                       protected final int w = 0;
+                                   }
+                                   """);
     }
 
     @Test
     void neverNarrowsAndDropsPrivateForDefault() throws IOException {
-        var file = apply(
-            "a/Block.java",
-            """
-            package a;
+        var file = apply("a/Block.java",
+                """
+                package a;
 
-            class Block {
-                public int x;
-                private int y;
-                int z;
-            }
-            """,
-            """
-            private a.Block x
-            default a.Block y
-            default+f a.Block z
-            """
-        );
+                class Block {
+                    public int x;
+                    private int y;
+                    int z;
+                }
+                """,
+                """
+                private a.Block x
+                default a.Block y
+                default+f a.Block z
+                """);
 
-        assertThat(file).isEqualTo(
-            """
-            package a;
+        assertThat(file).isEqualTo("""
+                                   package a;
 
-            class Block {
-                public int x;
-                int y;
-                final int z;
-            }
-            """
-        );
+                                   class Block {
+                                       public int x;
+                                       int y;
+                                       final int z;
+                                   }
+                                   """);
     }
 
     @Test
     void matchesMethodsByDescriptor() throws IOException {
-        var file = apply(
-            "a/Block.java",
-            """
-            package a;
+        var file = apply("a/Block.java",
+                """
+                package a;
 
-            import java.util.List;
+                import java.util.List;
 
-            public class Block<T> {
-                private void use(int a) { }
-                private void use(String a, List<String>[] b) { }
-                private <E> void use(E a, T b) { }
-                private Block() { }
-                void other() { }
-            }
-            """,
-            """
-            public a.Block use(Ljava/lang/String;[Ljava/util/List;)V
-            public a.Block use(Ljava/lang/Object;Ljava/lang/Object;)V
-            protected a.Block <init>()V
-            """
-        );
+                public class Block<T> {
+                    private void use(int a) { }
+                    private void use(String a, List<String>[] b) { }
+                    private <E> void use(E a, T b) { }
+                    private Block() { }
+                    void other() { }
+                }
+                """,
+                """
+                public a.Block use(Ljava/lang/String;[Ljava/util/List;)V
+                public a.Block use(Ljava/lang/Object;Ljava/lang/Object;)V
+                protected a.Block <init>()V
+                """);
 
-        assertThat(file).isEqualTo(
-            """
-            package a;
+        assertThat(file).isEqualTo("""
+                                   package a;
 
-            import java.util.List;
+                                   import java.util.List;
 
-            public class Block<T> {
-                private void use(int a) { }
-                public void use(String a, List<String>[] b) { }
-                public <E> void use(E a, T b) { }
-                protected Block() { }
-                void other() { }
-            }
-            """
-        );
+                                   public class Block<T> {
+                                       private void use(int a) { }
+                                       public void use(String a, List<String>[] b) { }
+                                       public <E> void use(E a, T b) { }
+                                       protected Block() { }
+                                       void other() { }
+                                   }
+                                   """);
     }
 
     @Test
     void reachesNestedClassesAndSkipsEnumConstants() throws IOException {
-        var file = apply(
-            "a/Block.java",
-            """
-            package a;
+        var file = apply("a/Block.java",
+                """
+                package a;
 
-            public class Block {
-                private class Inner {
-                    private Inner(int a) { }
+                public class Block {
+                    private class Inner {
+                        private Inner(int a) { }
+                    }
+                    private enum Kind {
+                        A, B;
+                        private int id;
+                        private Kind() { }
+                    }
                 }
-                private enum Kind {
-                    A, B;
-                    private int id;
-                    private Kind() { }
-                }
-            }
-            """,
-            """
-            public a.Block$Inner
-            public a.Block$Inner <init>(La/Block;I)V
-            public a.Block$Kind *
-            public a.Block$Kind <init>(Ljava/lang/String;I)V
-            """
-        );
+                """,
+                """
+                public a.Block$Inner
+                public a.Block$Inner <init>(La/Block;I)V
+                public a.Block$Kind *
+                public a.Block$Kind <init>(Ljava/lang/String;I)V
+                """);
 
-        assertThat(file).isEqualTo(
-            """
-            package a;
+        assertThat(file).isEqualTo("""
+                                   package a;
 
-            public class Block {
-                public class Inner {
-                    public Inner(int a) { }
-                }
-                private enum Kind {
-                    A, B;
-                    public int id;
-                    public Kind() { }
-                }
-            }
-            """
-        );
+                                   public class Block {
+                                       public class Inner {
+                                           public Inner(int a) { }
+                                       }
+                                       private enum Kind {
+                                           A, B;
+                                           public int id;
+                                           public Kind() { }
+                                       }
+                                   }
+                                   """);
     }
 
     private String apply(String path, String source, String at) throws IOException {

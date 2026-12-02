@@ -118,9 +118,8 @@ public abstract class GenerateBinPatches extends DefaultTask {
         }
     }
 
-    private void generateSide(
-        ZipOutputStream archive, File originalJar, File modifiedJar, String prefix, Predicate<String> included
-    ) throws IOException {
+    private void generateSide(ZipOutputStream archive, File originalJar, File modifiedJar, String prefix,
+            Predicate<String> included) throws IOException {
         int changed = 0;
         int added = 0;
         try (var originalZip = new ZipFile(originalJar); var modifiedZip = new ZipFile(modifiedJar)) {
@@ -136,23 +135,18 @@ public abstract class GenerateBinPatches extends DefaultTask {
                 } else {
                     byte[] base = IO.readEntry(originalZip, originalEntry);
                     if (!Arrays.equals(base, revised)) {
-                        IO.writeEntry(
-                            archive, prefix + name + ".binpatch",
-                            concatenate(IO.sha256(base), BinDelta.encode(base, revised))
-                        );
+                        IO.writeEntry(archive, prefix + name + ".binpatch",
+                                concatenate(IO.sha256(base), BinDelta.encode(base, revised)));
                         changed++;
                     }
                 }
             }
             var removed = new TreeSet<>(original.keySet());
             removed.removeAll(modified.keySet());
-            IO.writeEntry(
-                archive, prefix + "META-INF/binpatch-removed.txt",
-                String.join("\n", removed).getBytes(StandardCharsets.UTF_8)
-            );
-            getLogger().lifecycle(
-                "Binpatches {}: {} changed, {} added, {} removed", prefix, changed, added, removed.size()
-            );
+            IO.writeEntry(archive, prefix + "META-INF/binpatch-removed.txt",
+                    String.join("\n", removed).getBytes(StandardCharsets.UTF_8));
+            getLogger().lifecycle("Binpatches {}: {} changed, {} added, {} removed", prefix, changed, added,
+                    removed.size());
         }
     }
 

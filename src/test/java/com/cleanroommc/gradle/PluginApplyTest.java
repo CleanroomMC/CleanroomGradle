@@ -27,60 +27,56 @@ class PluginApplyTest extends BaseFunctionalTest {
     void restrictsExclusiveGroupsToTheirDefaultRepository() throws IOException {
         this.repositoryArtifact("net.minecraftforge");
         Files.createDirectories(this.projectDir.resolve("empty-repository"));
-        this.project.vanilla(
-            """
-                    repositories {
-                        maven {
-                            name = 'Consumer'
-                            url = layout.projectDirectory.dir('consumer-repository')
-                            metadataSources {
-                                artifact()
-                            }
-                        }
-                    }
-                    repositories.named('CleanroomMC') {
-                        url = layout.projectDirectory.dir('empty-repository')
-                    }
-                    configurations {
-                        repositoryProbe
-                    }
-                    dependencies {
-                        repositoryProbe 'net.minecraftforge:probe:1.0'
-                    }
-                    tasks.register('resolveRepositoryContent') {
-                        inputs.files(configurations.repositoryProbe)
-                    }
-            """
-        );
+        this.project.vanilla("""
+                                     repositories {
+                                         maven {
+                                             name = 'Consumer'
+                                             url = layout.projectDirectory.dir('consumer-repository')
+                                             metadataSources {
+                                                 artifact()
+                                             }
+                                         }
+                                     }
+                                     repositories.named('CleanroomMC') {
+                                         url = layout.projectDirectory.dir('empty-repository')
+                                     }
+                                     configurations {
+                                         repositoryProbe
+                                     }
+                                     dependencies {
+                                         repositoryProbe 'net.minecraftforge:probe:1.0'
+                                     }
+                                     tasks.register('resolveRepositoryContent') {
+                                         inputs.files(configurations.repositoryProbe)
+                                     }
+                             """);
 
         var failure = this.project.runner("resolveRepositoryContent", "--offline").buildAndFail();
         assertThat(failure.getOutput()).contains("Could not find net.minecraftforge:probe:1.0");
     }
 
     @ParameterizedTest
-    @ValueSource(
-        strings = {
-            """
-            maven {
-                name = 'Consumer Forge'
-                url = layout.projectDirectory.dir('consumer-repository')
-                metadataSources { artifact() }
-            }
-            """,
-            """
-            exclusiveContent {
-                forRepository {
+    @ValueSource(strings = {
+                    """
                     maven {
                         name = 'Consumer Forge'
                         url = layout.projectDirectory.dir('consumer-repository')
                         metadataSources { artifact() }
                     }
-                }
-                filter { includeGroup 'example.consumer' }
-            }
-            """
-        }
-    )
+                    """,
+                    """
+                    exclusiveContent {
+                        forRepository {
+                            maven {
+                                name = 'Consumer Forge'
+                                url = layout.projectDirectory.dir('consumer-repository')
+                                metadataSources { artifact() }
+                            }
+                        }
+                        filter { includeGroup 'example.consumer' }
+                    }
+                    """
+            })
     void consumerDuplicatesOfADefaultRepositoryStillResolve(String consumerRepository) throws IOException {
         this.repositoryArtifact("net.minecraftforge");
         this.repositoryArtifact("example.consumer");
@@ -111,46 +107,39 @@ class PluginApplyTest extends BaseFunctionalTest {
                              }
                              """.formatted(consumerRepository.indent(4)));
 
-        assertThat(
-            this.project
-                .runner("resolveRepositoryContent", "--offline")
-                .build()
-                .task(":resolveRepositoryContent")
-                .getOutcome()
-        ).isEqualTo(TaskOutcome.SUCCESS);
+        assertThat(this.project
+                        .runner("resolveRepositoryContent", "--offline")
+                        .build()
+                        .task(":resolveRepositoryContent")
+                        .getOutcome()).isEqualTo(TaskOutcome.SUCCESS);
     }
 
     @Test
     void missingOfflineVersionMetadataHasRecovery() throws IOException {
-        this.project.vanilla(
-            """
-            cleanroom {
-                caches.directory = layout.projectDirectory.dir('empty-cache')
-            }
-            """
-        );
+        this.project.vanilla("""
+                             cleanroom {
+                                 caches.directory = layout.projectDirectory.dir('empty-cache')
+                             }
+                             """);
         var cache = this.projectDir.resolve("empty-cache");
         Files.createDirectories(cache);
-        Files.writeString(
-            cache.resolve("version_manifest_v2.json"),
-            """
-            {"versions":[{"id":"1.12.2","url":"https://example.invalid/version-meta.json","sha1":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}
-            """
-        );
+        Files.writeString(cache.resolve("version_manifest_v2.json"),
+                """
+                {"versions":[{"id":"1.12.2","url":"https://example.invalid/version-meta.json","sha1":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}
+                """);
 
         var output = this.project.runner("cleanroomInfo", "--offline").buildAndFail().getOutput();
-        assertThat(output).contains(
-            "Gradle is offline and cached metadata for Minecraft 1.12.2 is missing or corrupt at"
-        );
+        assertThat(output).contains("Gradle is offline and cached metadata for Minecraft 1.12.2 is missing or "
+                        + "corrupt at");
         assertThat(output).contains("https://example.invalid/version-meta.json");
         assertThat(output).contains("Run the requested task once without --offline");
     }
 
     private void repositoryArtifact(String group) throws IOException {
         var artifact = this.projectDir
-            .resolve("consumer-repository")
-            .resolve(group.replace('.', '/'))
-            .resolve("probe/1.0/probe-1.0.jar");
+                .resolve("consumer-repository")
+                .resolve(group.replace('.', '/'))
+                .resolve("probe/1.0/probe-1.0.jar");
         Files.createDirectories(artifact.getParent());
         Files.writeString(artifact, group);
     }

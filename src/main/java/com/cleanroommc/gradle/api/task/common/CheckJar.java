@@ -50,9 +50,8 @@ public abstract class CheckJar implements Action<Task> {
         }
         var findings = this.stratum ? jar.checkStratum() : jar.checkMod();
         if (!findings.isEmpty()) {
-            throw CleanroomProblems.failing(
-                getProblems(), this.buildFile, "Cleanroom would reject " + jar.name() + ":", findings
-            );
+            throw CleanroomProblems.failing(getProblems(), this.buildFile, "Cleanroom would reject " + jar.name() + ":",
+                    findings);
         }
     }
 

@@ -14,7 +14,6 @@ import com.cleanroommc.gradle.api.util.CleanroomProblems;
 import com.cleanroommc.gradle.api.util.IO;
 import com.cleanroommc.gradle.api.util.ModJar;
 
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -45,7 +44,7 @@ import javax.inject.Inject;
 public abstract class WriteModDescriptor extends DefaultTask {
 
     public static String format(JsonObject json) {
-        return new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(json);
+        return IO.GSON.toJson(json);
     }
 
     @Input
@@ -72,22 +71,21 @@ public abstract class WriteModDescriptor extends DefaultTask {
         var file = getFileName().get();
         var block = file.equals(ModJar.MOD_FILE) ? "cleanroom.mod { }" : "cleanroom.stratum { }";
         var findings = getHandWritten()
-            .getFiles()
-            .stream()
-            .filter(File::isFile)
-            .map(existing -> new ModJar.Finding(
-                CleanroomProblems.DUPLICATE_DESCRIPTOR, existing + " sits beside " + block,
-                "Two sources of one " + file + " drift apart, and the jar can hold only one.",
-                "Move its members into " + block + " and delete " + existing.getName() + ", or remove the block"
-            ))
-            .toList();
+                .getFiles()
+                .stream()
+                .filter(File::isFile)
+                .map(existing -> new ModJar.Finding(CleanroomProblems.DUPLICATE_DESCRIPTOR,
+                        existing + " sits beside " + block,
+                        "Two sources of one " + file + " drift apart, and the jar can hold only one.",
+                        "Move its members into " + block + " and delete " + existing.getName()
+                                + ", or remove the block"))
+                .toList();
         if (findings.isEmpty()) {
             findings = ModJar.validate(JsonParser.parseString(getContent().get()).getAsJsonObject(), file, block);
         }
         if (!findings.isEmpty()) {
-            throw CleanroomProblems.failing(
-                getProblems(), getBuildFile().get(), block + " can't be written:", findings
-            );
+            throw CleanroomProblems.failing(getProblems(), getBuildFile().get(), block + " can't be written:",
+                    findings);
         }
         var output = getOutput().file(file).get().getAsFile().toPath();
         try {

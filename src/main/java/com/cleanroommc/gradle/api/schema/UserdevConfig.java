@@ -65,9 +65,8 @@ public record UserdevConfig(int spec, Minecraft minecraft, Loader loader, Inputs
         try {
             var json = IO.readEntry(jar, meta(FILE_NAME));
             if (json == null) {
-                throw new IllegalStateException(
-                    jar + " is not a Cleanroom userdev spec " + SPEC + " artifact: missing " + meta(FILE_NAME) + "."
-                );
+                throw new IllegalStateException(jar + " is not a Cleanroom userdev spec " + SPEC + " artifact: missing "
+                                + meta(FILE_NAME) + ".");
             }
             return parse(new String(json, StandardCharsets.UTF_8));
         } catch (IOException e) {
@@ -104,10 +103,8 @@ public record UserdevConfig(int spec, Minecraft minecraft, Loader loader, Inputs
     private static UserdevConfig parse(String json) {
         var root = JsonParser.parseString(json).getAsJsonObject();
         if (root.has("mcpConfig") && !root.has("layout")) {
-            throw new IllegalStateException(
-                "This userdev artifact was produced by CleanroomGradle older than 0.15.0. " +
-                    "Rebuild it with 0.15.0 or newer, or use the plugin version that produced it."
-            );
+            throw new IllegalStateException("This userdev artifact was produced by CleanroomGradle older than 0.15.0. "
+                            + "Rebuild it with 0.15.0 or newer, or use the plugin version that produced it.");
         }
         var config = IO.readJson(json, UserdevConfig.class);
         config.validate();
@@ -124,14 +121,12 @@ public record UserdevConfig(int spec, Minecraft minecraft, Loader loader, Inputs
 
     public void validate() {
         if (spec != SPEC) {
-            throw new IllegalStateException(
-                "Unsupported Cleanroom userdev spec " + spec + "; expected spec " + SPEC + "."
-            );
+            throw new IllegalStateException("Unsupported Cleanroom userdev spec " + spec + "; expected spec " + SPEC
+                            + ".");
         }
         if (minecraft == null || loader == null || inputs == null || layout == null || runs == null) {
-            throw new IllegalStateException(
-                "Invalid Cleanroom userdev spec " + SPEC + ": minecraft, loader, inputs, layout and runs are required."
-            );
+            throw new IllegalStateException("Invalid Cleanroom userdev spec " + SPEC
+                            + ": minecraft, loader, inputs, layout and runs are required.");
         }
         require("minecraft.version", minecraft.version());
         requireDownload("minecraft.client", minecraft.client());
@@ -189,24 +184,23 @@ public record UserdevConfig(int spec, Minecraft minecraft, Loader loader, Inputs
 
     public record Inputs(String mcpConfig, String mappings, String initialPatches, Map<String, String> tools) { }
 
-    public record Layout(
-        String binpatches,
-        String clientBinpatches,
-        String serverBinpatches,
-        String obfToSrg,
-        String srgToMcp,
-        String mcpToSrg,
-        String access,
-        String constructors,
-        String exceptions,
-        String methods,
-        String fields,
-        String params,
-        String initialPatches,
-        List<String> accessTransformers,
-        String sideAnnotationStrippers,
-        String patches,
-        String loaderSources) { }
+    public record Layout(String binpatches,
+            String clientBinpatches,
+            String serverBinpatches,
+            String obfToSrg,
+            String srgToMcp,
+            String mcpToSrg,
+            String access,
+            String constructors,
+            String exceptions,
+            String methods,
+            String fields,
+            String params,
+            String initialPatches,
+            List<String> accessTransformers,
+            String sideAnnotationStrippers,
+            String patches,
+            String loaderSources) { }
 
     public record Runs(Run client, Run server) { }
 

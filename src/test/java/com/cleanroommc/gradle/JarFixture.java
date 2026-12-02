@@ -24,7 +24,8 @@ import java.util.zip.ZipEntry;
 public final class JarFixture {
 
     /** Names {@code net/minecraft/Block#getName} in MCP, as {@code func_1_a} in SRG. */
-    public static final String MCP_TO_SRG = "tsrg2 mcp srg\nnet/minecraft/Block net/minecraft/Block\n\tgetName ()Ljava/lang/String; func_1_a\n";
+    public static final String MCP_TO_SRG = "tsrg2 mcp srg\nnet/minecraft/Block net/minecraft/Block\n"
+            + "\tgetName ()Ljava/lang/String; func_1_a\n";
 
     private JarFixture() { }
 

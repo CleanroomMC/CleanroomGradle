@@ -49,7 +49,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.zip.ZipFile;
 
@@ -126,59 +125,62 @@ public final class SideOnlyHandler {
     public static TransformResult applySas(Path input, Path output, Set<Target> targets) throws IOException {
         var entries = readArchive(input);
         var found = new HashSet<Target>();
-        var annotationsRemoved = new int[] { 0 };
+        var annotationsRemoved = 0;
 
         for (var entry : entries.entrySet()) {
             if (!entry.getKey().endsWith(".class")) {
                 continue;
             }
             var node = readClass(entry.getValue());
+            var modified = false;
             var classTarget = new Target(TargetKind.CLASS, node.name, "", "");
-            if (targets.contains(classTarget) &&
-                removeSideOnly(node.visibleAnnotations, node.invisibleAnnotations) > 0) {
+            if (targets.contains(classTarget)
+                    && removeSideOnly(node.visibleAnnotations, node.invisibleAnnotations) > 0) {
                 found.add(classTarget);
-                annotationsRemoved[0]++;
+                annotationsRemoved++;
+                modified = true;
             }
             for (var field : node.fields) {
                 var target = new Target(TargetKind.FIELD, node.name, field.name, "");
-                if (targets.contains(target) &&
-                    removeSideOnly(field.visibleAnnotations, field.invisibleAnnotations) > 0) {
+                if (targets.contains(target)
+                        && removeSideOnly(field.visibleAnnotations, field.invisibleAnnotations) > 0) {
                     found.add(target);
-                    annotationsRemoved[0]++;
+                    annotationsRemoved++;
+                    modified = true;
                 }
             }
             for (var method : node.methods) {
                 var target = new Target(TargetKind.METHOD, node.name, method.name, method.desc);
-                if (targets.contains(target) &&
-                    removeSideOnly(method.visibleAnnotations, method.invisibleAnnotations) > 0) {
+                if (targets.contains(target)
+                        && removeSideOnly(method.visibleAnnotations, method.invisibleAnnotations) > 0) {
                     found.add(target);
-                    annotationsRemoved[0]++;
+                    annotationsRemoved++;
+                    modified = true;
                 }
             }
-            entries.put(entry.getKey(), writeClass(node));
+            if (modified) {
+                entries.put(entry.getKey(), writeClass(node));
+            }
         }
 
         var missing = new TreeSet<>(targets);
         missing.removeAll(found);
         if (!missing.isEmpty()) {
-            throw new IllegalArgumentException(
-                "SAS targets did not resolve to legacy @SideOnly annotations:\n  " +
-                    String.join("\n  ", missing.stream().map(Target::format).toList())
-            );
+            throw new IllegalArgumentException("SAS targets did not resolve to legacy @SideOnly annotations:\n  "
+                            + String.join("\n  ", missing.stream().map(Target::format).toList()));
         }
 
         writeArchive(output, entries);
-        return new TransformResult(0, 0, 0, annotationsRemoved[0]);
+        return new TransformResult(0, 0, 0, annotationsRemoved);
     }
 
     public static TransformResult strip(Path input, Path output, Side targetSide, boolean validateReferences)
-        throws IOException {
+            throws IOException {
         return strip(input, output, targetSide, validateReferences, Set.of());
     }
 
-    public static TransformResult strip(
-        Path input, Path output, Side targetSide, boolean validateReferences, Collection<String> validatedPrefixes
-    ) throws IOException {
+    public static TransformResult strip(Path input, Path output, Side targetSide, boolean validateReferences,
+            Collection<String> validatedPrefixes) throws IOException {
         var entries = readArchive(input);
         var classes = new TreeMap<String, ClassNode>();
         for (var entry : entries.entrySet()) {
@@ -199,8 +201,8 @@ public final class SideOnlyHandler {
         var fieldsRemoved = 0;
         var methodsRemoved = 0;
         var annotationsRemoved = 0;
-        var removedFields = new HashSet<FieldKey>();
-        var removedMethods = new HashSet<MethodKey>();
+        var removedFields = new HashSet<MemberKey>();
+        var removedMethods = new HashSet<MemberKey>();
         for (var node : classes.values()) {
             if (removedClasses.contains(node.name)) {
                 continue;
@@ -211,21 +213,21 @@ public final class SideOnlyHandler {
                 var field = fieldIterator.next();
                 var side = sideOf(field.visibleAnnotations, field.invisibleAnnotations);
                 if (side != null && side != targetSide) {
-                    removedFields.add(new FieldKey(node.name, field.name, field.desc));
+                    removedFields.add(new MemberKey(node.name, field.name, field.desc));
                     fieldIterator.remove();
                     fieldsRemoved++;
                 } else {
                     annotationsRemoved += removeSideOnly(field.visibleAnnotations, field.invisibleAnnotations);
                 }
             }
-            var removedLambdaTargets = new ArrayDeque<MethodKey>();
-            var retainedLambdaTargets = new HashSet<MethodKey>();
+            var removedLambdaTargets = new ArrayDeque<MemberKey>();
+            var retainedLambdaTargets = new HashSet<MemberKey>();
             var methodIterator = node.methods.iterator();
             while (methodIterator.hasNext()) {
                 var method = methodIterator.next();
                 var side = sideOf(method.visibleAnnotations, method.invisibleAnnotations);
                 if (side != null && side != targetSide) {
-                    removedMethods.add(new MethodKey(node.name, method.name, method.desc));
+                    removedMethods.add(new MemberKey(node.name, method.name, method.desc));
                     methodIterator.remove();
                     methodsRemoved++;
                     collectLambdaTargets(method, removedLambdaTargets::add);
@@ -265,9 +267,8 @@ public final class SideOnlyHandler {
         }
 
         if (validateReferences) {
-            validateNoRemovedReferences(
-                entries, removedClasses, removedFields, removedMethods, targetSide, validatedPrefixes
-            );
+            validateNoRemovedReferences(classes, removedClasses, removedFields, removedMethods, targetSide,
+                    validatedPrefixes);
         }
         writeArchive(output, entries);
         return new TransformResult(removedClasses.size(), fieldsRemoved, methodsRemoved, annotationsRemoved);
@@ -282,6 +283,20 @@ public final class SideOnlyHandler {
             }
         }
         var refs = new HashSet<String>();
+        var collector = new ReferenceSink() {
+
+            @Override
+            public void onClass(String kind, String name) {
+                refs.add(name);
+            }
+
+            @Override
+            public void onField(String kind, String owner, String name, String descriptor) { }
+
+            @Override
+            public void onMethod(String kind, String owner, String name, String descriptor) { }
+
+        };
         while (!worklist.isEmpty()) {
             var current = worklist.remove();
             if (removedClasses.contains(current) || !reachable.add(current)) {
@@ -292,13 +307,15 @@ public final class SideOnlyHandler {
                 continue;
             }
             refs.clear();
-            collectTypeLike(node.superName, refs);
-            node.interfaces.forEach(type -> collectTypeLike(type, refs));
+            visitTypeLike("superclass", node.superName, collector);
+            for (var iface : node.interfaces) {
+                visitTypeLike("interface", iface, collector);
+            }
             for (var field : node.fields) {
-                collectFromDescriptor(field.desc, refs);
+                visitDescriptor(field.desc, collector);
             }
             for (var method : node.methods) {
-                collectClassRefs(method, refs);
+                visitMethodRefs(method, collector);
             }
             for (var ref : refs) {
                 if (classes.containsKey(ref) && !removedClasses.contains(ref) && !reachable.contains(ref)) {
@@ -316,14 +333,17 @@ public final class SideOnlyHandler {
     }
 
     private static void addInnerClassesOfRemoved(Set<String> classNames, Set<String> removedClasses) {
-        var changed = true;
-        while (changed) {
-            changed = false;
-            for (var className : classNames) {
-                if (!removedClasses.contains(className) &&
-                    removedClasses.stream().anyMatch(parent -> className.startsWith(parent + "$"))) {
+        if (removedClasses.isEmpty()) {
+            return;
+        }
+        for (var className : classNames) {
+            if (removedClasses.contains(className)) {
+                continue;
+            }
+            for (var sep = className.indexOf('$'); sep >= 0; sep = className.indexOf('$', sep + 1)) {
+                if (removedClasses.contains(className.substring(0, sep))) {
                     removedClasses.add(className);
-                    changed = true;
+                    break;
                 }
             }
         }
@@ -347,109 +367,120 @@ public final class SideOnlyHandler {
         }
     }
 
-    private static void collectClassRefs(MethodNode method, Set<String> out) {
-        collectFromDescriptor(method.desc, out);
-        method.exceptions.forEach(type -> collectTypeLike(type, out));
-        method.tryCatchBlocks.forEach(block -> {
+    private static void visitMethodRefs(MethodNode method, ReferenceSink sink) {
+        visitDescriptor(method.desc, sink);
+        for (var type : method.exceptions) {
+            visitTypeLike("exception", type, sink);
+        }
+        for (var block : method.tryCatchBlocks) {
             if (block.type != null) {
-                out.add(block.type);
+                sink.onClass("catch type", block.type);
             }
-        });
+        }
         for (var instruction : method.instructions) {
             switch (instruction) {
-                case TypeInsnNode type -> collectTypeLike(type.desc, out);
+                case TypeInsnNode type -> visitTypeLike("type", type.desc, sink);
                 case FieldInsnNode field -> {
-                    out.add(field.owner);
-                    collectFromDescriptor(field.desc, out);
+                    sink.onClass("field owner", field.owner);
+                    visitDescriptor(field.desc, sink);
+                    sink.onField("removed field", field.owner, field.name, field.desc);
                 }
                 case MethodInsnNode call -> {
-                    out.add(call.owner);
-                    collectFromDescriptor(call.desc, out);
+                    sink.onClass("method owner", call.owner);
+                    visitDescriptor(call.desc, sink);
+                    sink.onMethod("removed method", call.owner, call.name, call.desc);
                 }
                 case InvokeDynamicInsnNode dynamic -> {
-                    collectFromDescriptor(dynamic.desc, out);
-                    collectHandle(dynamic.bsm, out);
+                    visitDescriptor(dynamic.desc, sink);
+                    visitHandle(dynamic.bsm, sink);
                     for (var argument : dynamic.bsmArgs) {
-                        collectConstant(argument, out);
+                        visitConstant(argument, sink);
                     }
                 }
-                case LdcInsnNode ldc -> collectConstant(ldc.cst, out);
-                case MultiANewArrayInsnNode array -> collectFromDescriptor(array.desc, out);
+                case LdcInsnNode ldc -> visitConstant(ldc.cst, sink);
+                case MultiANewArrayInsnNode array -> visitDescriptor(array.desc, sink);
                 case FrameNode frame -> {
-                    collectFrame(frame.local, out);
-                    collectFrame(frame.stack, out);
+                    visitFrame(frame.local, sink);
+                    visitFrame(frame.stack, sink);
                 }
                 default -> { }
             }
         }
     }
 
-    private static void collectFrame(List<Object> values, Set<String> out) {
+    private static void visitFrame(List<Object> values, ReferenceSink sink) {
         if (values == null) {
             return;
         }
-        values.stream()
-            .filter(String.class::isInstance)
-            .map(String.class::cast)
-            .forEach(value -> collectTypeLike(value, out));
-    }
-
-    private static void collectConstant(Object value, Set<String> out) {
-        if (value instanceof Type type) {
-            collectType(type, out);
-        } else if (value instanceof Handle handle) {
-            collectHandle(handle, out);
-        } else if (value instanceof ConstantDynamic dynamic) {
-            collectFromDescriptor(dynamic.getDescriptor(), out);
-            collectHandle(dynamic.getBootstrapMethod(), out);
-            for (var index = 0; index < dynamic.getBootstrapMethodArgumentCount(); index++) {
-                collectConstant(dynamic.getBootstrapMethodArgument(index), out);
+        for (var value : values) {
+            if (value instanceof String name) {
+                visitTypeLike("type", name, sink);
             }
         }
     }
 
-    private static void collectHandle(Handle handle, Set<String> out) {
-        out.add(handle.getOwner());
-        collectFromDescriptor(handle.getDesc(), out);
+    private static void visitConstant(Object value, ReferenceSink sink) {
+        switch (value) {
+            case Type type -> visitType(type, sink);
+            case Handle handle -> visitHandle(handle, sink);
+            case ConstantDynamic dynamic -> {
+                visitDescriptor(dynamic.getDescriptor(), sink);
+                visitHandle(dynamic.getBootstrapMethod(), sink);
+                for (var index = 0; index < dynamic.getBootstrapMethodArgumentCount(); index++) {
+                    visitConstant(dynamic.getBootstrapMethodArgument(index), sink);
+                }
+            }
+            default -> { }
+        }
     }
 
-    private static void collectTypeLike(String value, Set<String> out) {
+    private static void visitHandle(Handle handle, ReferenceSink sink) {
+        sink.onClass("handle owner", handle.getOwner());
+        visitDescriptor(handle.getDesc(), sink);
+        if (handle.getTag() >= Opcodes.H_GETFIELD && handle.getTag() <= Opcodes.H_PUTSTATIC) {
+            sink.onField("removed field handle", handle.getOwner(), handle.getName(), handle.getDesc());
+        } else {
+            sink.onMethod("removed method handle", handle.getOwner(), handle.getName(), handle.getDesc());
+        }
+    }
+
+    private static void visitTypeLike(String kind, String value, ReferenceSink sink) {
         if (value == null) {
             return;
         }
         if (value.startsWith("[") || value.startsWith("L") || value.startsWith("(")) {
-            collectFromDescriptor(value, out);
+            visitDescriptor(value, sink);
         } else {
-            out.add(value);
+            sink.onClass(kind, value);
         }
     }
 
-    private static void collectFromDescriptor(String descriptor, Set<String> out) {
+    private static void visitDescriptor(String descriptor, ReferenceSink sink) {
         if (descriptor == null || descriptor.isEmpty()) {
             return;
         }
         try {
             if (descriptor.charAt(0) == '(') {
                 for (var type : Type.getArgumentTypes(descriptor)) {
-                    collectType(type, out);
+                    visitType(type, sink);
                 }
-                collectType(Type.getReturnType(descriptor), out);
+                visitType(Type.getReturnType(descriptor), sink);
             } else {
-                collectType(Type.getType(descriptor), out);
+                visitType(Type.getType(descriptor), sink);
             }
         } catch (IllegalArgumentException ignored) {
-            // Some bootstrap handles expose a non-descriptor name in which their owner will still be collected
+            // Some bootstrap handles expose a non-descriptor name in which their owner will still be visited
         }
     }
 
-    private static void collectType(Type type, Set<String> out) {
+    private static void visitType(Type type, ReferenceSink sink) {
         while (type.getSort() == Type.ARRAY) {
             type = type.getElementType();
         }
         if (type.getSort() == Type.OBJECT) {
-            out.add(type.getInternalName());
+            sink.onClass("descriptor", type.getInternalName());
         } else if (type.getSort() == Type.METHOD) {
-            collectFromDescriptor(type.getDescriptor(), out);
+            visitDescriptor(type.getDescriptor(), sink);
         }
     }
 
@@ -487,14 +518,14 @@ public final class SideOnlyHandler {
         if (signature == null || removedClasses.isEmpty()) {
             return false;
         }
-        var removed = new AtomicBoolean(false);
+        var found = new boolean[1];
         try {
             new SignatureReader(signature).accept(new SignatureVisitor(Opcodes.ASM9) {
 
                 @Override
                 public void visitClassType(String name) {
                     if (removedClasses.contains(name)) {
-                        removed.set(true);
+                        found[0] = true;
                     }
                 }
 
@@ -502,92 +533,71 @@ public final class SideOnlyHandler {
         } catch (IllegalArgumentException ignored) {
             // Preserve malformed signatures, transform is responsible only for side pruning
         }
-        return removed.get();
+        return found[0];
     }
 
-    private static void validateNoRemovedReferences(
-        Map<String, byte[]> entries, Set<String> removedClasses, Set<FieldKey> removedFields,
-        Set<MethodKey> removedMethods, Side targetSide, Collection<String> validatedPrefixes) {
+    private static void validateNoRemovedReferences(Map<String, ClassNode> classes, Set<String> removedClasses,
+            Set<MemberKey> removedFields, Set<MemberKey> removedMethods, Side targetSide,
+            Collection<String> validatedPrefixes) {
         var errors = new TreeSet<String>();
-        for (var entry : entries.entrySet()) {
-            if (!entry.getKey().endsWith(".class") || !isValidated(entry.getKey(), validatedPrefixes)) {
+        for (var node : classes.values()) {
+            if (removedClasses.contains(node.name) || !isValidated(node.name + ".class", validatedPrefixes)) {
                 continue;
             }
-            var node = readClass(entry.getValue());
             checkReference(node.name, "superclass", node.superName, removedClasses, errors);
             checkReference(node.name, "outer class", node.outerClass, removedClasses, errors);
             checkReference(node.name, "nest host", node.nestHostClass, removedClasses, errors);
             node.interfaces.forEach(type -> checkReference(node.name, "interface", type, removedClasses, errors));
             if (node.nestMembers != null) {
-                node.nestMembers.forEach(type -> checkReference(
-                    node.name, "nest member", type, removedClasses, errors
-                ));
+                node.nestMembers.forEach(type -> checkReference(node.name, "nest member", type, removedClasses,
+                        errors));
             }
             if (node.permittedSubclasses != null) {
-                node.permittedSubclasses.forEach(type -> checkReference(
-                    node.name, "permitted subclass", type, removedClasses, errors
-                ));
+                node.permittedSubclasses.forEach(type -> checkReference(node.name, "permitted subclass", type,
+                        removedClasses, errors));
             }
-            node.fields.forEach(field -> checkDescriptor(
-                node.name + "." + field.name, field.desc, removedClasses, errors
-            ));
+            for (var field : node.fields) {
+                var location = node.name + "." + field.name;
+                visitDescriptor(field.desc, validator(location, removedClasses, removedFields, removedMethods, errors));
+            }
             for (var method : node.methods) {
                 var location = node.name + "." + method.name + method.desc;
-                checkDescriptor(location, method.desc, removedClasses, errors);
-                method.exceptions.forEach(type -> checkReference(location, "exception", type, removedClasses, errors));
-                method.tryCatchBlocks.forEach(block -> checkReference(
-                    location, "catch type", block.type, removedClasses, errors
-                ));
-                for (var instruction : method.instructions) {
-                    switch (instruction) {
-                        case TypeInsnNode type -> checkTypeLike(location, type.desc, removedClasses, errors);
-                        case FieldInsnNode field -> {
-                            checkReference(location, "field owner", field.owner, removedClasses, errors);
-                            checkDescriptor(location, field.desc, removedClasses, errors);
-                            if (removedFields.contains(new FieldKey(field.owner, field.name, field.desc))) {
-                                errors.add(
-                                    location + " -> removed field " + field.owner + "." + field.name + field.desc
-                                );
-                            }
-                        }
-                        case MethodInsnNode call -> {
-                            checkReference(location, "method owner", call.owner, removedClasses, errors);
-                            checkDescriptor(location, call.desc, removedClasses, errors);
-                            if (removedMethods.contains(new MethodKey(call.owner, call.name, call.desc))) {
-                                errors.add(location + " -> removed method " + call.owner + "." + call.name + call.desc);
-                            }
-                        }
-                        case InvokeDynamicInsnNode dynamic -> {
-                            checkDescriptor(location, dynamic.desc, removedClasses, errors);
-                            checkHandle(location, dynamic.bsm, removedClasses, removedFields, removedMethods, errors);
-                            for (var argument : dynamic.bsmArgs) {
-                                checkConstant(
-                                    location, argument, removedClasses, removedFields, removedMethods, errors
-                                );
-                            }
-                        }
-                        case LdcInsnNode ldc ->
-                            checkConstant(location, ldc.cst, removedClasses, removedFields, removedMethods, errors);
-                        case MultiANewArrayInsnNode array ->
-                            checkDescriptor(location, array.desc, removedClasses, errors);
-                        case FrameNode frame -> {
-                            checkFrame(location, frame.local, removedClasses, errors);
-                            checkFrame(location, frame.stack, removedClasses, errors);
-                        }
-                        default -> { }
-                    }
-                }
+                visitMethodRefs(method, validator(location, removedClasses, removedFields, removedMethods, errors));
             }
         }
         if (!errors.isEmpty()) {
             var shown = errors.stream().limit(50).toList();
             var suffix = errors.size() > shown.size() ? "\n  ... and " + (errors.size() - shown.size()) + " more" : "";
-            throw new IllegalStateException(
-                "Invalid " + targetSide.name().toLowerCase(Locale.ROOT) +
-                    " jar: retained bytecode references classes removed by @SideOnly:\n  " +
-                    String.join("\n  ", shown) + suffix
-            );
+            throw new IllegalStateException("Invalid " + targetSide.name().toLowerCase(Locale.ROOT)
+                            + " jar: retained bytecode references classes removed by @SideOnly:\n  "
+                            + String.join("\n  ", shown) + suffix);
         }
+    }
+
+    private static ReferenceSink validator(String location, Set<String> removedClasses, Set<MemberKey> removedFields,
+            Set<MemberKey> removedMethods, Set<String> errors) {
+        return new ReferenceSink() {
+
+            @Override
+            public void onClass(String kind, String name) {
+                checkReference(location, kind, name, removedClasses, errors);
+            }
+
+            @Override
+            public void onField(String kind, String owner, String name, String descriptor) {
+                if (removedFields.contains(new MemberKey(owner, name, descriptor))) {
+                    errors.add(location + " -> " + kind + " " + owner + "." + name + descriptor);
+                }
+            }
+
+            @Override
+            public void onMethod(String kind, String owner, String name, String descriptor) {
+                if (removedMethods.contains(new MemberKey(owner, name, descriptor))) {
+                    errors.add(location + " -> " + kind + " " + owner + "." + name + descriptor);
+                }
+            }
+
+        };
     }
 
     private static boolean isValidated(String entryName, Collection<String> validatedPrefixes) {
@@ -602,148 +612,60 @@ public final class SideOnlyHandler {
         return false;
     }
 
-    private static void checkFrame(String location, List<Object> values, Set<String> removed, Set<String> errors) {
-        if (values == null) {
-            return;
-        }
-        values.stream()
-            .filter(String.class::isInstance)
-            .map(String.class::cast)
-            .forEach(value -> checkTypeLike(location, value, removed, errors));
-    }
-
-    private static void checkConstant(
-        String location, Object value, Set<String> removedClasses, Set<FieldKey> removedFields,
-        Set<MethodKey> removedMethods, Set<String> errors) {
-        if (value instanceof Type type) {
-            checkType(location, type, removedClasses, errors);
-        } else if (value instanceof Handle handle) {
-            checkHandle(location, handle, removedClasses, removedFields, removedMethods, errors);
-        } else if (value instanceof ConstantDynamic dynamic) {
-            checkDescriptor(location, dynamic.getDescriptor(), removedClasses, errors);
-            checkHandle(location, dynamic.getBootstrapMethod(), removedClasses, removedFields, removedMethods, errors);
-            for (var index = 0; index < dynamic.getBootstrapMethodArgumentCount(); index++) {
-                checkConstant(
-                    location, dynamic.getBootstrapMethodArgument(index), removedClasses, removedFields, removedMethods,
-                    errors
-                );
-            }
-        }
-    }
-
-    private static void checkHandle(
-        String location, Handle handle, Set<String> removedClasses, Set<FieldKey> removedFields,
-        Set<MethodKey> removedMethods, Set<String> errors) {
-        checkReference(location, "handle owner", handle.getOwner(), removedClasses, errors);
-        checkDescriptor(location, handle.getDesc(), removedClasses, errors);
-        if (handle.getTag() >= Opcodes.H_GETFIELD && handle.getTag() <= Opcodes.H_PUTSTATIC) {
-            if (removedFields.contains(new FieldKey(handle.getOwner(), handle.getName(), handle.getDesc()))) {
-                errors.add(
-                    location + " -> removed field handle " + handle.getOwner() + "." + handle.getName() +
-                        handle.getDesc()
-                );
-            }
-        } else if (removedMethods.contains(new MethodKey(handle.getOwner(), handle.getName(), handle.getDesc()))) {
-            errors.add(
-                location + " -> removed method handle " + handle.getOwner() + "." + handle.getName() + handle.getDesc()
-            );
-        }
-    }
-
-    private static void checkTypeLike(String location, String value, Set<String> removed, Set<String> errors) {
-        if (value == null) {
-            return;
-        }
-        if (value.startsWith("[") || value.startsWith("L") || value.startsWith("(")) {
-            checkDescriptor(location, value, removed, errors);
-        } else {
-            checkReference(location, "type", value, removed, errors);
-        }
-    }
-
-    private static void checkDescriptor(String location, String descriptor, Set<String> removed, Set<String> errors) {
-        if (descriptor == null || descriptor.isEmpty()) {
-            return;
-        }
-        try {
-            if (descriptor.charAt(0) == '(') {
-                for (var type : Type.getArgumentTypes(descriptor)) {
-                    checkType(location, type, removed, errors);
-                }
-                checkType(location, Type.getReturnType(descriptor), removed, errors);
-            } else {
-                checkType(location, Type.getType(descriptor), removed, errors);
-            }
-        } catch (IllegalArgumentException ignored) {
-            // Some bootstrap handles expose a non-descriptor name and their owner will still be validated.
-        }
-    }
-
-    private static void checkType(String location, Type type, Set<String> removed, Set<String> errors) {
-        while (type.getSort() == Type.ARRAY) {
-            type = type.getElementType();
-        }
-        if (type.getSort() == Type.OBJECT) {
-            checkReference(location, "descriptor", type.getInternalName(), removed, errors);
-        } else if (type.getSort() == Type.METHOD) {
-            checkDescriptor(location, type.getDescriptor(), removed, errors);
-        }
-    }
-
-    private static void checkReference(
-        String location, String kind, String referenced, Set<String> removed, Set<String> errors) {
+    private static void checkReference(String location, String kind, String referenced, Set<String> removed,
+            Set<String> errors) {
         if (referenced != null && removed.contains(referenced)) {
             errors.add(location + " -> " + kind + " " + referenced);
         }
     }
 
-    private static MethodNode findSyntheticMethod(ClassNode owner, MethodKey key) {
+    private static MethodNode findSyntheticMethod(ClassNode owner, MemberKey key) {
         for (var method : owner.methods) {
-            if ((method.access & Opcodes.ACC_SYNTHETIC) != 0 &&
-                method.name.equals(key.name()) &&
-                method.desc.equals(key.descriptor())) {
+            if ((method.access & Opcodes.ACC_SYNTHETIC) != 0
+                    && method.name.equals(key.name())
+                    && method.desc.equals(key.descriptor())) {
                 return method;
             }
         }
         return null;
     }
 
-    private static void collectLambdaTargets(MethodNode method, Consumer<MethodKey> consumer) {
+    private static void collectLambdaTargets(MethodNode method, Consumer<MemberKey> consumer) {
         for (var instruction : method.instructions) {
             if (!(instruction instanceof InvokeDynamicInsnNode dynamic)) {
                 continue;
             }
             var bootstrapOwner = dynamic.bsm.getOwner();
             var bootstrapName = dynamic.bsm.getName();
-            if (!"java/lang/invoke/LambdaMetafactory".equals(bootstrapOwner) ||
-                !("metafactory".equals(bootstrapName) || "altMetafactory".equals(bootstrapName))) {
+            if (!"java/lang/invoke/LambdaMetafactory".equals(bootstrapOwner)
+                    || !("metafactory".equals(bootstrapName) || "altMetafactory".equals(bootstrapName))) {
                 continue;
             }
             for (var argument : dynamic.bsmArgs) {
                 if (argument instanceof Handle handle) {
-                    consumer.accept(new MethodKey(handle.getOwner(), handle.getName(), handle.getDesc()));
+                    consumer.accept(new MemberKey(handle.getOwner(), handle.getName(), handle.getDesc()));
                 }
             }
         }
     }
 
     private static Side sideOf(List<AnnotationNode> visible, List<AnnotationNode> invisible) {
-        Side found = null;
-        @SuppressWarnings("unchecked") List<AnnotationNode>[] annotationLists = new List[] { visible, invisible };
-        for (var annotations : annotationLists) {
-            if (annotations == null) {
+        return scanSideOnly(invisible, scanSideOnly(visible, null));
+    }
+
+    private static Side scanSideOnly(List<AnnotationNode> annotations, Side found) {
+        if (annotations == null) {
+            return found;
+        }
+        for (var annotation : annotations) {
+            if (!SIDE_ONLY_DESCRIPTOR.equals(annotation.desc)) {
                 continue;
             }
-            for (var annotation : annotations) {
-                if (!SIDE_ONLY_DESCRIPTOR.equals(annotation.desc)) {
-                    continue;
-                }
-                var side = sideValue(annotation);
-                if (found != null && found != side) {
-                    throw new IllegalArgumentException("Conflicting legacy @SideOnly annotations");
-                }
-                found = side;
+            var side = sideValue(annotation);
+            if (found != null && found != side) {
+                throw new IllegalArgumentException("Conflicting legacy @SideOnly annotations");
             }
+            found = side;
         }
         return found;
     }
@@ -763,18 +685,17 @@ public final class SideOnlyHandler {
         throw new IllegalArgumentException("Legacy @SideOnly annotation has no valid side value");
     }
 
-    @SafeVarargs
-    private static int removeSideOnly(List<AnnotationNode>... annotationLists) {
-        var removed = 0;
-        for (var annotations : annotationLists) {
-            if (annotations == null) {
-                continue;
-            }
-            var before = annotations.size();
-            annotations.removeIf(annotation -> SIDE_ONLY_DESCRIPTOR.equals(annotation.desc));
-            removed += before - annotations.size();
+    private static int removeSideOnly(List<AnnotationNode> visible, List<AnnotationNode> invisible) {
+        return removeSideOnly(visible) + removeSideOnly(invisible);
+    }
+
+    private static int removeSideOnly(List<AnnotationNode> annotations) {
+        if (annotations == null) {
+            return 0;
         }
-        return removed;
+        var before = annotations.size();
+        annotations.removeIf(annotation -> SIDE_ONLY_DESCRIPTOR.equals(annotation.desc));
+        return before - annotations.size();
     }
 
     private static ClassNode readClass(byte[] bytes) {
@@ -807,10 +728,10 @@ public final class SideOnlyHandler {
             ordered.put(MANIFEST, entries.get(MANIFEST));
         }
         entries.entrySet()
-            .stream()
-            .filter(entry -> !MANIFEST.equals(entry.getKey()))
-            .sorted(Map.Entry.comparingByKey())
-            .forEach(entry -> ordered.put(entry.getKey(), entry.getValue()));
+                .stream()
+                .filter(entry -> !MANIFEST.equals(entry.getKey()))
+                .sorted(Map.Entry.comparingByKey())
+                .forEach(entry -> ordered.put(entry.getKey(), entry.getValue()));
         IO.writeZip(output, outputStream -> {
             for (var entry : ordered.entrySet()) {
                 IO.writeEntry(outputStream, entry.getKey(), entry.getValue());
@@ -824,11 +745,11 @@ public final class SideOnlyHandler {
             return false;
         }
         var leaf = upper.substring("META-INF/".length());
-        return leaf.endsWith(".SF") ||
-            leaf.endsWith(".RSA") ||
-            leaf.endsWith(".DSA") ||
-            leaf.endsWith(".EC") ||
-            leaf.startsWith("SIG-");
+        return leaf.endsWith(".SF")
+                || leaf.endsWith(".RSA")
+                || leaf.endsWith(".DSA")
+                || leaf.endsWith(".EC")
+                || leaf.startsWith("SIG-");
     }
 
     private static int firstWhitespace(String value) {
@@ -848,13 +769,23 @@ public final class SideOnlyHandler {
 
     }
 
+    private interface ReferenceSink {
+
+        void onClass(String kind, String name);
+
+        void onField(String kind, String owner, String name, String descriptor);
+
+        void onMethod(String kind, String owner, String name, String descriptor);
+
+    }
+
     public record Target(TargetKind kind, String owner, String name, String descriptor) implements Comparable<Target> {
 
         private static final Comparator<Target> ORDER = Comparator
-            .comparing(Target::owner)
-            .thenComparing(Target::name)
-            .thenComparing(Target::kind)
-            .thenComparing(Target::descriptor);
+                .comparing(Target::owner)
+                .thenComparing(Target::name)
+                .thenComparing(Target::kind)
+                .thenComparing(Target::descriptor);
 
         public Target {
             if (owner == null || owner.isBlank()) {
@@ -884,8 +815,6 @@ public final class SideOnlyHandler {
 
     public record TransformResult(int classesRemoved, int fieldsRemoved, int methodsRemoved, int annotationsRemoved) { }
 
-    private record FieldKey(String owner, String name, String descriptor) { }
-
-    private record MethodKey(String owner, String name, String descriptor) { }
+    private record MemberKey(String owner, String name, String descriptor) { }
 
 }

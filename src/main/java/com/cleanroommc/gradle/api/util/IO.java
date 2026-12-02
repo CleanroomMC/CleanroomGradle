@@ -14,22 +14,14 @@ import com.cleanroommc.launcherutils.LauncherGson;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import org.apache.commons.codec.digest.DigestUtils;
-import org.apache.commons.io.FileUtils;
-import org.apache.commons.io.function.IOConsumer;
-
-import net.minecraftforge.fml.relauncher.Side;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.StringReader;
 import java.io.UncheckedIOException;
 import java.lang.reflect.Type;
@@ -37,17 +29,18 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
 import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -56,15 +49,13 @@ import java.util.zip.ZipOutputStream;
 
 public final class IO {
 
-    public static final Gson GSON;
+    public static final Gson GSON = LauncherGson
+            .register(new GsonBuilder().disableHtmlEscaping().setPrettyPrinting())
+            .create();
     private static final Object HTTP_CLIENT_LOCK = new Object();
     private static final int ZIP_BUFFER = 1 << 16;
 
     private static HttpClient httpClient;
-
-    static {
-        GSON = LauncherGson.register(new GsonBuilder().disableHtmlEscaping().setPrettyPrinting()).create();
-    }
 
     private IO() { }
 
@@ -72,20 +63,16 @@ public final class IO {
         try (var reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
             return GSON.fromJson(reader, type);
         } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
-    }
-
-    public static <T> T readJson(Path jsonPath, Class<T> type) {
-        try (var reader = Files.newBufferedReader(jsonPath)) {
-            return GSON.fromJson(reader, type);
-        } catch (IOException e) {
-            throw new RuntimeException(e);
+            throw new UncheckedIOException(e);
         }
     }
 
     public static <T> T readJson(File jsonPath, Class<T> type) {
-        return readJson(jsonPath.toPath(), type);
+        try (var reader = Files.newBufferedReader(jsonPath.toPath())) {
+            return GSON.fromJson(reader, type);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     public static <T> T readJson(String jsonString, Class<T> type) {
@@ -94,39 +81,32 @@ public final class IO {
         }
     }
 
-    public static <T> T readJson(Path jsonPath, Type type) {
-        try (var reader = Files.newBufferedReader(jsonPath)) {
+    public static <T> T readJson(File jsonPath, Type type) {
+        try (var reader = Files.newBufferedReader(jsonPath.toPath())) {
             return GSON.fromJson(reader, type);
         } catch (IOException e) {
-            throw new RuntimeException(e);
+            throw new UncheckedIOException(e);
         }
-    }
-
-    public static <T> T readJson(File jsonPath, Type type) {
-        return readJson(jsonPath.toPath(), type);
     }
 
     public static String sha1(Path path) {
-        try (var is = Files.newInputStream(path)) {
-            return DigestUtils.sha1Hex(is);
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
+        return HexFormat.of().formatHex(digest("SHA-1", path));
     }
 
     public static String sha1(File path) {
         return sha1(path.toPath());
     }
 
+    public static String sha1(byte[] data) {
+        return HexFormat.of().formatHex(digest("SHA-1", data));
+    }
+
     public static String sha1(String value) {
-        return DigestUtils.sha1Hex(value);
+        return sha1(value.getBytes(StandardCharsets.UTF_8));
     }
 
     public static boolean sha1Match(Path path, String expectedHash) {
-        if (Files.exists(path)) {
-            return sha1(path).equalsIgnoreCase(expectedHash);
-        }
-        return false;
+        return Files.exists(path) && sha1(path).equalsIgnoreCase(expectedHash);
     }
 
     public static boolean sha1Match(File path, String expectedHash) {
@@ -134,35 +114,31 @@ public final class IO {
     }
 
     public static byte[] sha256(byte[] data) {
-        try {
-            return MessageDigest.getInstance("SHA-256").digest(data);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is unavailable", e);
-        }
+        return digest("SHA-256", data);
     }
 
-    public static FileOutputStream out(File file) throws FileNotFoundException {
-        return new FileOutputStream(file);
+    public static String sha256Hex(byte[] data) {
+        return HexFormat.of().formatHex(sha256(data));
     }
 
-    public static FileInputStream in(File file) throws FileNotFoundException {
-        return new FileInputStream(file);
+    public static String sha256Hex(Path path) {
+        return HexFormat.of().formatHex(digest("SHA-256", path));
     }
 
-    public static BufferedInputStream bufferedIn(File file) throws FileNotFoundException {
-        return new BufferedInputStream(in(file));
-    }
-
-    public static ZipOutputStream zipOut(File file) throws FileNotFoundException {
-        return new ZipOutputStream(out(file));
-    }
-
-    public static ZipInputStream zipIn(File file) throws FileNotFoundException {
-        return new ZipInputStream(in(file));
+    public static ZipOutputStream zipOut(File file) throws IOException {
+        return zipOut(file.toPath(), ZIP_BUFFER);
     }
 
     public static ZipOutputStream zipOut(Path path, int bufferSize) throws IOException {
+        var parent = path.toAbsolutePath().getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
         return new ZipOutputStream(new BufferedOutputStream(Files.newOutputStream(path), bufferSize));
+    }
+
+    public static ZipInputStream zipIn(File file) throws IOException {
+        return zipIn(file.toPath(), ZIP_BUFFER);
     }
 
     public static ZipInputStream zipIn(Path path, int bufferSize) throws IOException {
@@ -175,6 +151,19 @@ public final class IO {
         }
     }
 
+    /**
+     * Reads the file entry {@code name}, or returns {@code null} if the archive has no such file.
+     *
+     * @param archive the archive to read from
+     * @param name the entry's path inside the archive
+     */
+    public static byte[] readEntry(File archive, String name) throws IOException {
+        try (var zip = new ZipFile(archive)) {
+            var entry = zip.getEntry(name);
+            return entry == null || entry.isDirectory() ? null : readEntry(zip, entry);
+        }
+    }
+
     public static void writeEntry(ZipOutputStream output, String name, byte[] data) throws IOException {
         var entry = new ZipEntry(name);
         entry.setTime(0L);
@@ -184,11 +173,26 @@ public final class IO {
     }
 
     public static void writeString(Path path, String content) throws IOException {
-        var parent = path.getParent();
+        var parent = path.toAbsolutePath().getParent();
         if (parent != null) {
             Files.createDirectories(parent);
         }
         Files.writeString(path, content, StandardCharsets.UTF_8);
+    }
+
+    public static void writeLines(Path path, List<String> lines) throws IOException {
+        writeString(path, lines.isEmpty() ? "" : String.join("\n", lines) + "\n");
+    }
+
+    public static void deleteDirectory(Path directory) throws IOException {
+        if (!Files.exists(directory)) {
+            return;
+        }
+        try (var entries = Files.walk(directory)) {
+            for (var entry : entries.sorted(Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(entry);
+            }
+        }
     }
 
     public static void move(Path source, Path target) throws IOException {
@@ -225,13 +229,13 @@ public final class IO {
      * @param target the archive to create or replace
      * @param writer writes the entries
      */
-    public static void writeZip(Path target, IOConsumer<ZipOutputStream> writer) throws IOException {
+    public static void writeZip(Path target, ZipWriter writer) throws IOException {
         var absolute = target.toAbsolutePath();
         Files.createDirectories(absolute.getParent());
         var temporary = Files.createTempFile(absolute.getParent(), absolute.getFileName().toString(), ".tmp");
         try {
             try (var output = zipOut(temporary, ZIP_BUFFER)) {
-                writer.accept(output);
+                writer.write(output);
             }
             move(temporary, absolute);
         } finally {
@@ -258,19 +262,6 @@ public final class IO {
     }
 
     /**
-     * Reads the file entry {@code name}, or returns {@code null} if the archive has no such file.
-     *
-     * @param archive the archive to read from
-     * @param name the entry's path inside the archive
-     */
-    public static byte[] readEntry(File archive, String name) throws IOException {
-        try (var zip = new ZipFile(archive)) {
-            var entry = zip.getEntry(name);
-            return entry == null || entry.isDirectory() ? null : readEntry(zip, entry);
-        }
-    }
-
-    /**
      * Copies the file entry {@code name} to {@code output}.
      * Returns {@code false} if the archive has no such file.
      *
@@ -290,18 +281,6 @@ public final class IO {
             }
             return true;
         }
-    }
-
-    public static void writeLines(Path path, List<String> lines) throws IOException {
-        FileUtils.writeLines(path.toFile(), StandardCharsets.UTF_8.name(), lines, "\n", false);
-    }
-
-    public static BufferedReader reader(Path path, Charset charset) throws IOException {
-        return Files.newBufferedReader(path, charset);
-    }
-
-    public static BufferedReader reader(InputStream is, Charset charset) {
-        return new BufferedReader(new InputStreamReader(is, charset));
     }
 
     public static void downloadWithETag(String url, File dest) {
@@ -326,40 +305,28 @@ public final class IO {
                     }
                 });
             } else if (response.statusCode() != 304) {
-                throw new RuntimeException(
-                    "HTTP " + response.statusCode() + " downloading " + url + " to " + dest +
-                        ". Check the URL, proxy, and repository availability."
-                );
+                throw new RuntimeException("HTTP " + response.statusCode() + " downloading " + url + " to " + dest
+                                + ". Check the URL, proxy, and repository availability.");
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new RuntimeException(
-                "Interrupted while downloading " + url + " to " + dest + ". Rerun the task to retry.", e
-            );
+            throw new RuntimeException("Interrupted while downloading " + url + " to " + dest
+                            + ". Rerun the task to retry.",
+                    e);
         } catch (IOException e) {
-            throw new RuntimeException(
-                "Failed to download " + url + " to " + dest +
-                    ". Check network access and filesystem permissions, then rerun the task.",
-                e
-            );
+            throw new RuntimeException("Failed to download " + url + " to " + dest
+                            + ". Check network access and filesystem permissions, then rerun the task.",
+                    e);
         }
-    }
-
-    public static File runDir(File projectDir, String version, Environment env, Side side) {
-        var runDir = FileUtils.getFile(
-            projectDir, "run", version, env.toString(), side.name().toLowerCase(Locale.ENGLISH)
-        );
-        runDir.mkdirs();
-        return runDir;
     }
 
     public static HttpClient httpClient() {
         synchronized (HTTP_CLIENT_LOCK) {
             if (httpClient == null) {
                 httpClient = HttpClient.newBuilder()
-                    .followRedirects(HttpClient.Redirect.NORMAL)
-                    .connectTimeout(Duration.ofSeconds(30))
-                    .build();
+                        .followRedirects(HttpClient.Redirect.NORMAL)
+                        .connectTimeout(Duration.ofSeconds(30))
+                        .build();
             }
             return httpClient;
         }
@@ -374,6 +341,35 @@ public final class IO {
         if (client != null) {
             client.close();
         }
+    }
+
+    private static byte[] digest(String algorithm, byte[] data) {
+        return messageDigest(algorithm).digest(data);
+    }
+
+    private static byte[] digest(String algorithm, Path path) {
+        var md = messageDigest(algorithm);
+        try (var in = new DigestInputStream(Files.newInputStream(path), md)) {
+            in.transferTo(OutputStream.nullOutputStream());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to hash " + path, e);
+        }
+        return md.digest();
+    }
+
+    private static MessageDigest messageDigest(String algorithm) {
+        try {
+            return MessageDigest.getInstance(algorithm);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(algorithm + " is unavailable", e);
+        }
+    }
+
+    @FunctionalInterface
+    public interface ZipWriter {
+
+        void write(ZipOutputStream output) throws IOException;
+
     }
 
 }

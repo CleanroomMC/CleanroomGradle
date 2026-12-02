@@ -32,17 +32,15 @@ class RunMinecraftTest extends BaseFunctionalTest {
         var crashed = List.of(1, 137);
         var source = this.projectDir.resolve("src/exiter/java/exiter/Exiter.java");
         Files.createDirectories(source.getParent());
-        Files.writeString(
-            source,
-            """
-            package exiter;
-            public final class Exiter {
-                public static void main(String[] args) {
-                    System.exit(Integer.parseInt(args[args.length - 1]));
+        Files.writeString(source,
+                """
+                package exiter;
+                public final class Exiter {
+                    public static void main(String[] args) {
+                        System.exit(Integer.parseInt(args[args.length - 1]));
+                    }
                 }
-            }
-            """
-        );
+                """);
         this.project.vanilla("""
                              import com.cleanroommc.gradle.api.task.mc.RunMinecraft
                              sourceSets { exiter }

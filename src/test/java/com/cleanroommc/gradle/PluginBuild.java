@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 final class PluginBuild {
 
     static final String PLUGIN_DIR = System.getProperty("plugin.project.dir", new File("").getAbsolutePath())
-        .replace("\\", "/");
+            .replace("\\", "/");
 
     final Path projectDir;
 
@@ -57,88 +57,77 @@ final class PluginBuild {
 
     static void reused(String output) {
         assertThat(output)
-            .as(() -> "configuration cache was not reused:\n" + output)
-            .contains("Reusing configuration cache");
+                .as(() -> "configuration cache was not reused:\n" + output)
+                .contains("Reusing configuration cache");
     }
 
     PluginBuild settings() throws IOException {
-        Files.writeString(
-            this.projectDir.resolve("settings.gradle"),
-            """
-            pluginManagement {
-                includeBuild '%s'
-                repositories {
-                    maven {
-                        name = 'CleanroomMC'
-                        url = 'https://maven.cleanroommc.com/'
+        Files.writeString(this.projectDir.resolve("settings.gradle"),
+                """
+                pluginManagement {
+                    includeBuild '%s'
+                    repositories {
+                        maven {
+                            name = 'CleanroomMC'
+                            url = 'https://maven.cleanroommc.com/'
+                        }
+                        mavenCentral()
+                        gradlePluginPortal()
                     }
-                    mavenCentral()
-                    gradlePluginPortal()
                 }
-            }
-            plugins {
-                id 'com.cleanroommc.cleanroomgradle.settings'
-            }
-            rootProject.name = 'test-project'
-            """.formatted(PLUGIN_DIR)
-        );
+                plugins {
+                    id 'com.cleanroommc.cleanroomgradle.settings'
+                }
+                rootProject.name = 'test-project'
+                """.formatted(PLUGIN_DIR));
 
-        Files.writeString(
-            this.projectDir.resolve("gradle.properties"), "org.gradle.jvmargs=-Xmx1g -XX:MaxMetaspaceSize=768m\n"
-        );
+        Files.writeString(this.projectDir.resolve("gradle.properties"),
+                "org.gradle.jvmargs=-Xmx1g -XX:MaxMetaspaceSize=768m\n");
         return this;
     }
 
     PluginBuild build(String body) throws IOException {
-        Files.writeString(
-            this.projectDir.resolve("build.gradle"),
-            """
-            plugins {
-                id 'java'
-                id 'com.cleanroommc.cleanroomgradle'
-            }
-            group = 'com.example'
-            java.toolchain.languageVersion = JavaLanguageVersion.of(25)
-            """ +
-                body
-        );
+        Files.writeString(this.projectDir.resolve("build.gradle"),
+                """
+                plugins {
+                    id 'java'
+                    id 'com.cleanroommc.cleanroomgradle'
+                }
+                group = 'com.example'
+                java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+                """
+                        + body);
         return this;
     }
 
     PluginBuild vanilla(String extra) throws IOException {
-        return build(
-            """
-            cleanroom {
-                mode = 'vanilla'
-                patches.developInitial = false
-            }
-            """ +
-                extra
-        );
+        return build("""
+                     cleanroom {
+                         mode = 'vanilla'
+                         patches.developInitial = false
+                     }
+                     """
+                        + extra);
     }
 
     void seedLauncherMeta(Path cacheDirectory, String version, String metaJson) throws IOException {
         var metaFile = cacheDirectory.resolve("versions").resolve(version).resolve("meta.json");
         Files.createDirectories(metaFile.getParent());
         Files.writeString(metaFile, metaJson);
-        Files.writeString(
-            cacheDirectory.resolve("version_manifest_v2.json"),
-            """
-            {"versions":[{"id":"%s","url":"https://example.invalid/%s.json","sha1":"%s"}]}
-            """.formatted(version, version, IO.sha1(metaFile))
-        );
+        Files.writeString(cacheDirectory.resolve("version_manifest_v2.json"),
+                """
+                {"versions":[{"id":"%s","url":"https://example.invalid/%s.json","sha1":"%s"}]}
+                """.formatted(version, version, IO.sha1(metaFile)));
     }
 
     PluginBuild loader(String extra) throws IOException {
-        return build(
-            """
-            cleanroom {
-                mode = 'loader'
-                patches.developInitial = false
-            }
-            """ +
-                extra
-        );
+        return build("""
+                     cleanroom {
+                         mode = 'loader'
+                         patches.developInitial = false
+                     }
+                     """
+                        + extra);
     }
 
     void seedUserdevModule(String version) throws IOException {
@@ -186,15 +175,15 @@ final class PluginBuild {
         allArgs.add("--configuration-cache-problems=fail");
         var output = new ByteArrayOutputStream();
         try (var connection = GradleConnector.newConnector()
-            .useInstallation(new File(System.getProperty("test.gradle.home")))
-            .useGradleUserHomeDir(new File(System.getProperty("testkit.gradle.user.home")))
-            .forProjectDirectory(this.projectDir.toFile())
-            .connect()) {
+                .useInstallation(new File(System.getProperty("test.gradle.home")))
+                .useGradleUserHomeDir(new File(System.getProperty("testkit.gradle.user.home")))
+                .forProjectDirectory(this.projectDir.toFile())
+                .connect()) {
             var model = connection.model(IdeaProject.class)
-                .withArguments(allArgs.toArray(String[]::new))
-                .setStandardOutput(output)
-                .setStandardError(output)
-                .get();
+                    .withArguments(allArgs.toArray(String[]::new))
+                    .setStandardOutput(output)
+                    .setStandardError(output)
+                    .get();
             return new IdeaModel(model, output.toString(StandardCharsets.UTF_8));
         }
     }
@@ -203,8 +192,8 @@ final class PluginBuild {
         var report = this.projectDir.resolve("build/reports/problems/problems-report.html");
         assertThat(Files.isRegularFile(report)).as("Gradle Problems report was not generated").isTrue();
         assertThat(Files.readString(report))
-            .as("Problems report does not contain '" + problemId + "'")
-            .contains(problemId);
+                .as("Problems report does not contain '" + problemId + "'")
+                .contains(problemId);
     }
 
     record IdeaModel(IdeaProject value, String output) { }

@@ -24,8 +24,10 @@ import org.gradle.api.tasks.PathSensitivity;
 @CacheableTask
 public abstract class MergeJars extends MavenJarExec {
 
+    public static final String MAIN_CLASS = "net.minecraftforge.mergetool.ConsoleMerger";
+
     public MergeJars() {
-        this.getMainClass().convention("net.minecraftforge.mergetool.ConsoleMerger");
+        this.getMainClass().convention(MAIN_CLASS);
         this.getInjectAnnotationMarkers().convention(false);
     }
 
@@ -51,10 +53,8 @@ public abstract class MergeJars extends MavenJarExec {
         if (!this.getUseDefaultToolArguments().get()) {
             return;
         }
-        this.args(
-            "--client", this.getClientJar(), "--server", this.getServerJar(), "--output", this.getMergedJar(), "-ann",
-            this.getMinecraftVersion(), "--inject", this.getInjectAnnotationMarkers()
-        );
+        this.args("--client", this.getClientJar(), "--server", this.getServerJar(), "--output", this.getMergedJar(),
+                "-ann", this.getMinecraftVersion(), "--inject", this.getInjectAnnotationMarkers());
     }
 
 }

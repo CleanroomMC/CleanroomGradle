@@ -10,21 +10,11 @@
 
 package com.cleanroommc.gradle.api;
 
-import java.util.regex.Pattern;
-
 public final class Meta {
 
     public static final String CG_FOLDER = "cleanroom_gradle";
     public static final String ONE_TRUE_MINECRAFT_VERSION = "1.12.2";
     public static final String MINECRAFT_PACKAGE_PATH = "net/minecraft/";
-
-    // Useful URLs
-    public static final String MOJANG_PLAYER_API = "https://api.mojang.com/users/profiles/minecraft/";
-
-    // RegEx's
-    public static final Pattern NATIVES_PATTERN = Pattern.compile(
-        "^(?<group>.*)/(.*?)/(?<version>.*)/((?<name>.*?)-(\\k<version>)-)(?<classifier>.*).jar$"
-    );
 
     private Meta() { }
 

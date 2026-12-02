@@ -11,6 +11,7 @@
 package com.cleanroommc.gradle.api.task.dist;
 
 import com.cleanroommc.gradle.api.util.IO;
+import com.cleanroommc.gradle.api.util.Strings;
 import com.cleanroommc.gradle.api.util.dist.Artifact;
 import com.cleanroommc.gradle.api.util.dist.LibraryArtifact;
 import com.cleanroommc.gradle.api.util.dist.LibraryJson;
@@ -113,15 +114,14 @@ public abstract class WriteInstallProfile extends DefaultTask {
             if (LibraryJson.isLocalRepository(library.getRepositoryUrl().get())) {
                 continue;
             }
-            addRepository(
-                repositories, Coordinate.parse(library.getCoordinate().get()), library.getRepositoryUrl().get()
-            );
+            addRepository(repositories, Coordinate.parse(library.getCoordinate().get()),
+                    library.getRepositoryUrl().get());
         }
     }
 
-    private static void addRepository(
-        Map<String, Set<String>> repositories, Coordinate coordinate, String repositoryUrl) {
-        var url = LibraryJson.trailingSlash(repositoryUrl);
+    private static void addRepository(Map<String, Set<String>> repositories, Coordinate coordinate,
+            String repositoryUrl) {
+        var url = Strings.trailingSlash(repositoryUrl);
         repositories.computeIfAbsent(coordinate.group(), ignored -> new TreeSet<>()).add(url);
     }
 
@@ -226,9 +226,8 @@ public abstract class WriteInstallProfile extends DefaultTask {
     @TaskAction
     public void write() {
         var universalCoordinate = Coordinate.parse(getUniversalCoordinate().get());
-        var universal = LibraryJson.artifact(
-            universalCoordinate, getUniversalJar().get().getAsFile().toPath(), getUniversalUrl().get()
-        );
+        var universal = LibraryJson.artifact(universalCoordinate, getUniversalJar().get().getAsFile().toPath(),
+                getUniversalUrl().get());
         var excluded = getLibraryExcludeRules().get();
         var artifacts = LibraryJson.resolve(universal, getLibraries().get());
         artifacts.removeIf(artifact -> drop(artifact, universal, excluded));
@@ -238,10 +237,10 @@ public abstract class WriteInstallProfile extends DefaultTask {
         artifacts.stream().filter(LibraryJson::isLocal).forEach(localArtifacts::add);
         natives.stream().filter(LibraryJson::isLocal).forEach(localArtifacts::add);
 
-        writeJson(
-            getVersionJson().get().getAsFile(),
-            IO.GSON.toJsonTree(versionJson(manifestUrls(artifacts), manifestUrls(natives), universal)).getAsJsonObject()
-        );
+        writeJson(getVersionJson().get().getAsFile(),
+                IO.GSON
+                        .toJsonTree(versionJson(manifestUrls(artifacts), manifestUrls(natives), universal))
+                        .getAsJsonObject());
         writeJson(getInstallProfile().get().getAsFile(), installProfile(universal, localArtifacts));
         writeEmbeddedLibraries(localArtifacts);
     }
@@ -251,8 +250,8 @@ public abstract class WriteInstallProfile extends DefaultTask {
     }
 
     private boolean drop(Artifact artifact, Artifact universal, Set<String> excluded) {
-        return artifact.coordinate().equals(universal.coordinate()) ||
-            ResolvedLibraries.isExcluded(artifact.coordinate(), excluded);
+        return artifact.coordinate().equals(universal.coordinate())
+                || ResolvedLibraries.isExcluded(artifact.coordinate(), excluded);
     }
 
     private List<Artifact> manifestUrls(List<Artifact> artifacts) {
@@ -283,18 +282,18 @@ public abstract class WriteInstallProfile extends DefaultTask {
         libraries.addAll(LibraryJson.mojangLibraries(classpath, jars));
         libraries.addAll(LibraryJson.mojangNativeLibraries(launcherNatives, jars));
         var version = new VersionJson()
-            .id(getVersionId().get())
-            .time(getReleaseTime().get())
-            .releaseTime(getReleaseTime().get())
-            .type("release")
-            .mainClass(getMainClass().get())
-            .assetIndex(meta.assetIndex())
-            .assets(meta.assets())
-            .javaVersion(JavaVersion.forMajor(getRecommendedJava().get()))
-            .complianceLevel(meta.complianceLevel())
-            .minimumLauncherVersion(Math.max(18, meta.minimumLauncherVersion()))
-            .minecraftArguments(minecraftArguments(meta))
-            .libraries(libraries);
+                .id(getVersionId().get())
+                .time(getReleaseTime().get())
+                .releaseTime(getReleaseTime().get())
+                .type("release")
+                .mainClass(getMainClass().get())
+                .assetIndex(meta.assetIndex())
+                .assets(meta.assets())
+                .javaVersion(JavaVersion.forMajor(getRecommendedJava().get()))
+                .complianceLevel(meta.complianceLevel())
+                .minimumLauncherVersion(Math.max(18, meta.minimumLauncherVersion()))
+                .minecraftArguments(minecraftArguments(meta))
+                .libraries(libraries);
         meta.downloads().forEach(version::download);
         return version;
     }
@@ -329,9 +328,9 @@ public abstract class WriteInstallProfile extends DefaultTask {
         var libraries = new JsonArray();
         libraries.add(IO.GSON.toJsonTree(LibraryJson.embeddedLibrary(universal)));
         localArtifacts.stream()
-            .sorted(Comparator.comparing(artifact -> artifact.coordinate().toString()))
-            .map(LibraryJson::embeddedLibrary)
-            .forEach(library -> libraries.add(IO.GSON.toJsonTree(library)));
+                .sorted(Comparator.comparing(artifact -> artifact.coordinate().toString()))
+                .map(LibraryJson::embeddedLibrary)
+                .forEach(library -> libraries.add(IO.GSON.toJsonTree(library)));
         profile.add("libraries", libraries);
         profile.add("processors", new JsonArray());
         profile.add("data", new JsonObject());

@@ -45,9 +45,8 @@ public abstract class ExtractUserdevFile extends DefaultTask {
         var output = getOutput().getAsFile().get().toPath();
         try {
             if (!IO.extractEntry(artifact, getEntryPath().get(), output)) {
-                throw new IllegalStateException(
-                    artifact + " is missing required userdev entry " + getEntryPath().get() + "."
-                );
+                throw new IllegalStateException(artifact + " is missing required userdev entry " + getEntryPath().get()
+                                + ".");
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to extract " + getEntryPath().get() + " from " + artifact, e);

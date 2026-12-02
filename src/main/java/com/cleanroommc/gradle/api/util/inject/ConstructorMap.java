@@ -21,13 +21,13 @@ import java.util.Map;
  *
  * <p>The id is what turns up in the {@code p_i<id>_<index>_} parameter names of a constructor.
  */
-public final class ConstructorMap {
+final class ConstructorMap {
 
     private final Map<String, Integer> ids = new HashMap<>();
 
     private int maxId;
 
-    public static ConstructorMap load(Path file) throws IOException {
+    static ConstructorMap load(Path file) throws IOException {
         var map = new ConstructorMap();
         for (var line : Files.readAllLines(file)) {
             line = line.trim();
@@ -49,12 +49,12 @@ public final class ConstructorMap {
      * @param owner internal name of the declaring class
      * @param descriptor the constructor's descriptor
      */
-    public int get(String owner, String descriptor) {
+    int get(String owner, String descriptor) {
         var id = this.ids.get(owner + " " + descriptor);
         return id == null ? -1 : id;
     }
 
-    public int generate(String owner, String descriptor) {
+    int generate(String owner, String descriptor) {
         var generated = ++this.maxId;
         this.put(owner, descriptor, generated);
         return generated;

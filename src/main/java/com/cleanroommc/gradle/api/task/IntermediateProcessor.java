@@ -10,7 +10,7 @@
 
 package com.cleanroommc.gradle.api.task;
 
-import org.apache.commons.lang3.StringUtils;
+import com.cleanroommc.gradle.api.util.Strings;
 
 import org.gradle.api.Project;
 import org.gradle.api.provider.Property;
@@ -58,9 +58,8 @@ public abstract class IntermediateProcessor {
      * @param files the intermediates to delete
      */
     public Discard discardAfter(TaskProvider<?> consumer, Object... files) {
-        return discardAfterAll(
-            "discard" + StringUtils.capitalize(consumer.getName()) + "Intermediates", List.of(consumer), files
-        );
+        return discardAfterAll("discard" + Strings.capitalize(consumer.getName()) + "Intermediates", List.of(consumer),
+                files);
     }
 
     /**
@@ -71,8 +70,8 @@ public abstract class IntermediateProcessor {
      */
     public Discard discardAfterAll(Collection<? extends TaskProvider<?>> consumers, Object... files) {
         var consumerNames = consumers.stream().map(TaskProvider::getName).toList();
-        var taskName = "discard" +
-            consumerNames.stream().map(StringUtils::capitalize).collect(Collectors.joining("And")) + "Intermediates";
+        var taskName = "discard" + consumerNames.stream().map(Strings::capitalize).collect(Collectors.joining("And"))
+                + "Intermediates";
         return discardAfterAll(taskName, consumers, files);
     }
 

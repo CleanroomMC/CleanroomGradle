@@ -14,9 +14,6 @@ import com.cleanroommc.gradle.api.util.CleanroomProblems;
 import com.cleanroommc.gradle.api.util.IO;
 import com.cleanroommc.launcherutils.asset.AssetIndex;
 
-import org.apache.commons.io.FileUtils;
-import org.apache.commons.io.IOUtils;
-
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
 import org.gradle.api.file.DirectoryProperty;
@@ -41,6 +38,7 @@ import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -81,11 +79,11 @@ public abstract class DownloadAssets extends DefaultTask {
         }
         var objectsDirectory = this.getObjects().get().getAsFile();
         return IO.readJson(indexFile, AssetIndex.class)
-            .objects()
-            .values()
-            .stream()
-            .map(asset -> new File(objectsDirectory, asset.path()))
-            .toList();
+                .objects()
+                .values()
+                .stream()
+                .map(asset -> new File(objectsDirectory, asset.path()))
+                .toList();
     }
 
     @Input
@@ -117,20 +115,18 @@ public abstract class DownloadAssets extends DefaultTask {
         }
         if (this.getOffline().get()) {
             var shown = problems.stream()
-                .limit(20)
-                .map(problem -> "  - %s: %s (%s)".formatted(problem.name(), problem.reason(), problem.target()))
-                .collect(Collectors.joining("\n"));
+                    .limit(20)
+                    .map(problem -> "  - %s: %s (%s)".formatted(problem.name(), problem.reason(), problem.target()))
+                    .collect(Collectors.joining("\n"));
             var remainder = problems.size() > 20 ? "\n  ... and " + (problems.size() - 20) + " more" : "";
-            var details = "Gradle is offline and %d Minecraft asset(s) are missing or invalid:\n%s%s".formatted(
-                problems.size(), shown, remainder
-            );
+            var details = "Gradle is offline and %d Minecraft asset(s) are missing or invalid:\n%s%s".formatted(problems.size(),
+                    shown, remainder);
             var solution = "Run " + getName() + " once without --offline to repair the shared asset cache.";
-            throw CleanroomProblems.throwing(
-                getProblems(), new GradleException(details + "\n" + solution), CleanroomProblems.OFFLINE_ASSETS,
-                spec -> spec.details(details)
-                    .solution(solution)
-                    .fileLocation(getAssetIndexFile().get().getAsFile().getAbsolutePath())
-            );
+            throw CleanroomProblems.throwing(getProblems(), new GradleException(details + "\n" + solution),
+                    CleanroomProblems.OFFLINE_ASSETS,
+                    spec -> spec.details(details)
+                            .solution(solution)
+                            .fileLocation(getAssetIndexFile().get().getAsFile().getAbsolutePath()));
         }
 
         this.getLogger().lifecycle("Downloading {} of {} Minecraft assets", problems.size(), assets.size());
@@ -170,34 +166,32 @@ public abstract class DownloadAssets extends DefaultTask {
             var params = this.getParameters();
             for (int retry = 0; retry < 5; retry++) {
                 try (var is = params.getSourceUrl().get().openStream()) {
-                    var target = params.getTargetFile().get();
-                    int size;
-                    try (var os = FileUtils.openOutputStream(target)) {
-                        size = IOUtils.copy(is, os);
+                    var target = params.getTargetFile().get().toPath();
+                    Files.createDirectories(target.toAbsolutePath().getParent());
+                    long size;
+                    try (var os = Files.newOutputStream(target)) {
+                        size = is.transferTo(os);
                     }
                     if (size != params.getSize().get()) {
-                        FileUtils.deleteQuietly(target);
-                        throw new IOException("Asset %s had mismatching sizes. Downloaded %s | Expected %s".formatted(
-                            target.getAbsolutePath(), size, params.getSize().get()
-                        ));
+                        Files.deleteIfExists(target);
+                        throw new IOException(
+                                "Asset %s had mismatching sizes. Downloaded %s | Expected %s".formatted(target.toAbsolutePath(),
+                                        size, params.getSize().get()));
                     }
                     var actualSha1 = IO.sha1(target);
                     if (!actualSha1.equalsIgnoreCase(params.getSha1().get())) {
-                        FileUtils.deleteQuietly(target);
+                        Files.deleteIfExists(target);
                         throw new IOException(
-                            "Asset %s had mismatching checksums. Downloaded %s | Expected %s".formatted(
-                                target.getAbsolutePath(), actualSha1, params.getSha1().get()
-                            ));
+                                "Asset %s had mismatching checksums. Downloaded %s | Expected %s".formatted(target.toAbsolutePath(),
+                                        actualSha1, params.getSha1().get()));
                     }
                     return;
                 } catch (IOException e) {
                     if (retry == 4) {
-                        throw new RuntimeException(
-                            "Failed to download %s to %s after 5 attempts. Check network access, then rerun downloadAssets.".formatted(
-                                params.getSourceUrl().get(), params.getTargetFile().get()
-                            ),
-                            e
-                        );
+                        throw new RuntimeException("Failed to download %s to %s after 5 attempts. Check network access, then rerun downloadAssets.".formatted(params.getSourceUrl()
+                                                .get(),
+                                        params.getTargetFile().get()),
+                                e);
                     }
                 }
             }

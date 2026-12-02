@@ -10,9 +10,9 @@
 
 package com.cleanroommc.gradle;
 
+import com.cleanroommc.gradle.api.util.IO;
 import com.cleanroommc.gradle.api.util.ModJar;
 
-import org.apache.commons.codec.digest.DigestUtils;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
@@ -72,37 +72,31 @@ class JarInJarBuildTest extends BaseFunctionalTest {
     }
 
     private static void pom(Path file, String artifact, String version, String dependencies) throws IOException {
-        Files.writeString(
-            file,
-            """
-            <?xml version="1.0" encoding="UTF-8"?>
-            <project><modelVersion>4.0.0</modelVersion><groupId>net.test</groupId>
-            <artifactId>%s</artifactId><version>%s</version><dependencies>%s</dependencies></project>
-            """.formatted(artifact, version, dependencies)
-        );
+        Files.writeString(file,
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <project><modelVersion>4.0.0</modelVersion><groupId>net.test</groupId>
+                <artifactId>%s</artifactId><version>%s</version><dependencies>%s</dependencies></project>
+                """.formatted(artifact, version, dependencies));
     }
 
     @Test
     void nestsTheRuntimeGraphStoredWithMetadata() throws IOException {
         var dependency = module("dep", "2.0", jar(classes("net/test/dep/Dep"), Map.of()));
-        var library = module(
-            "lib", "1.0", jar(classes("net/test/lib/Lib"), Map.of()), "net.test:dep:2.0",
-            "com.cleanroommc:fixture-library:2"
-        );
+        var library = module("lib", "1.0", jar(classes("net/test/lib/Lib"), Map.of()), "net.test:dep:2.0",
+                "com.cleanroommc:fixture-library:2");
         module("excluded", "1.0", jar(classes("net/test/excluded/Excluded"), Map.of()));
         module("root", "1.0", jar(classes("net/test/root/Root"), Map.of()), "net.test:excluded:1.0");
-        workspace(
-            """
-            dependencies {
-                jij 'net.test:lib:1.0'
-                jij('net.test:root:1.0') { transitive = false }
-            }
-            tasks.register('printRuntime') {
-                def files = configurations.runtimeClasspath.incoming.files
-                doLast { files.each { println 'RUNTIME ' + it.name } }
-            }
-            """
-        );
+        workspace("""
+                  dependencies {
+                      jij 'net.test:lib:1.0'
+                      jij('net.test:root:1.0') { transitive = false }
+                  }
+                  tasks.register('printRuntime') {
+                      def files = configurations.runtimeClasspath.incoming.files
+                      doLast { files.each { println 'RUNTIME ' + it.name } }
+                  }
+                  """);
 
         var arguments = args("reobfJar", "printRuntime");
         var result = this.project.runner(arguments).build();
@@ -112,12 +106,10 @@ class JarInJarBuildTest extends BaseFunctionalTest {
 
         try (var outer = new ZipFile(this.projectDir.resolve(OUTER).toFile())) {
             var names = outer.stream().map(ZipEntry::getName).filter(name -> name.startsWith("META-INF/jij/")).toList();
-            assertThat(names).containsExactly(
-                "META-INF/jij/", "META-INF/jij/net.test/", "META-INF/jij/net.test/dep-2.0.jar",
-                "META-INF/jij/net.test/dep-2.0.jar.meta", "META-INF/jij/net.test/lib-1.0.jar",
-                "META-INF/jij/net.test/lib-1.0.jar.meta", "META-INF/jij/net.test/root-1.0.jar",
-                "META-INF/jij/net.test/root-1.0.jar.meta"
-            );
+            assertThat(names).containsExactly("META-INF/jij/", "META-INF/jij/net.test/",
+                    "META-INF/jij/net.test/dep-2.0.jar", "META-INF/jij/net.test/dep-2.0.jar.meta",
+                    "META-INF/jij/net.test/lib-1.0.jar", "META-INF/jij/net.test/lib-1.0.jar.meta",
+                    "META-INF/jij/net.test/root-1.0.jar", "META-INF/jij/net.test/root-1.0.jar.meta");
             var time = new GregorianCalendar(1980, Calendar.FEBRUARY, 1, 0, 0, 0).getTimeInMillis();
             for (var name : names) {
                 var entry = outer.getEntry(name);
@@ -129,16 +121,15 @@ class JarInJarBuildTest extends BaseFunctionalTest {
             try (var nested = outer.getInputStream(outer.getEntry("META-INF/jij/net.test/lib-1.0.jar"))) {
                 assertThat(nested.readAllBytes()).isEqualTo(Files.readAllBytes(library));
             }
-            var attributes = new Manifest(new ByteArrayInputStream(
-                metadata(outer, "META-INF/jij/net.test/dep-2.0.jar").getBytes(StandardCharsets.UTF_8)
-            )).getMainAttributes();
+            var attributes = new Manifest(new ByteArrayInputStream(metadata(outer,
+                            "META-INF/jij/net.test/dep-2.0.jar").getBytes(StandardCharsets.UTF_8))).getMainAttributes();
             assertThat(attributes.getValue("Maven-Artifact")).isEqualTo("net.test:dep:2.0");
             assertThat(attributes.getValue("Version-Range")).isEqualTo("[2.0,)");
             assertThat(attributes.getValue("Required-By")).isEqualTo("net.test:lib");
-            assertThat(attributes.getValue("SHA-256")).isEqualTo(DigestUtils.sha256Hex(Files.readAllBytes(dependency)));
+            assertThat(attributes.getValue("SHA-256")).isEqualTo(IO.sha256Hex(dependency));
             assertThat(metadata(outer, "META-INF/jij/net.test/lib-1.0.jar"))
-                .contains("Version-Range: [1.0,)")
-                .contains("Required-By: com.example:test-project");
+                    .contains("Version-Range: [1.0,)")
+                    .contains("Required-By: com.example:test-project");
         }
 
         var second = this.project.runner(arguments).build().getOutput();
@@ -176,12 +167,10 @@ class JarInJarBuildTest extends BaseFunctionalTest {
         assertThat(failure).as(failure).contains("is a Java agent");
         this.project.assertProblem("jij-agent");
 
-        workspace(
-            """
-            dependencies { jij 'net.test:agent:1.0' }
-            cleanroom.jij { acknowledgeAgent 'net.test:agent' }
-            """
-        );
+        workspace("""
+                  dependencies { jij 'net.test:agent:1.0' }
+                  cleanroom.jij { acknowledgeAgent 'net.test:agent' }
+                  """);
         this.project.runner(args("reobfJar")).build();
     }
 
@@ -202,8 +191,8 @@ class JarInJarBuildTest extends BaseFunctionalTest {
         this.project.runner(args("reobfJar")).build();
         try (var outer = new ZipFile(this.projectDir.resolve(OUTER).toFile())) {
             assertThat(metadata(outer, "META-INF/jij/com.foo/x-1.2.jar"))
-                .contains("Maven-Artifact: com.foo:x:1.2")
-                .contains("Version-Range: [1.2,)");
+                    .contains("Maven-Artifact: com.foo:x:1.2")
+                    .contains("Version-Range: [1.2,)");
         }
 
         workspace("dependencies { jij files('libs/y.jar') }");
@@ -231,37 +220,32 @@ class JarInJarBuildTest extends BaseFunctionalTest {
         Files.writeString(this.projectDir.resolve("settings.gradle"), "include 'library'\n", StandardOpenOption.APPEND);
         var library = Files.createDirectories(this.projectDir.resolve("library/src/main/java/library"));
         Files.writeString(library.resolve("Library.java"), "package library; public class Library { }");
-        Files.writeString(
-            Files.createDirectories(this.projectDir.resolve("library/src/main/resources")).resolve("mod.json"),
-            "{\"id\":\"library\",\"version\":\"1.0\",\"kind\":\"library\"}"
-        );
-        Files.writeString(
-            this.projectDir.resolve("library/build.gradle"),
-            """
-            plugins {
-                id 'java'
-                id 'com.cleanroommc.cleanroomgradle'
-            }
-            group = 'com.example'
-            version = '1.0'
-            java.toolchain.languageVersion = JavaLanguageVersion.of(25)
-            cleanroom.caches.directory = rootProject.file('%s')
-            deobf.renamerClasspath.setFrom(rootProject.files('%s'))
-            dependencies { implementation cleanroom.userdev('%s') }
-            """.formatted(UserdevFixture.CACHE_DIRECTORY, UserdevFixture.RENAMER_JAR, VERSION)
-        );
+        Files.writeString(Files.createDirectories(this.projectDir.resolve("library/src/main/resources"))
+                        .resolve("mod.json"),
+                "{\"id\":\"library\",\"version\":\"1.0\",\"kind\":\"library\"}");
+        Files.writeString(this.projectDir.resolve("library/build.gradle"),
+                """
+                plugins {
+                    id 'java'
+                    id 'com.cleanroommc.cleanroomgradle'
+                }
+                group = 'com.example'
+                version = '1.0'
+                java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+                cleanroom.caches.directory = rootProject.file('%s')
+                deobf.renamerClasspath.setFrom(rootProject.files('%s'))
+                dependencies { implementation cleanroom.userdev('%s') }
+                """.formatted(UserdevFixture.CACHE_DIRECTORY, UserdevFixture.RENAMER_JAR, VERSION));
         workspace("dependencies { jij project(':plain'); jij project(':library') }");
 
         var output = this.project.runner(args("reobfJar")).build().getOutput();
         assertThat(output).as(output).contains(":library:reobfJar");
         try (var outer = new ZipFile(this.projectDir.resolve(OUTER).toFile())) {
-            assertThat(metadata(outer, "META-INF/jij/com.example/plain-1.0.jar")).contains(
-                "Maven-Artifact: com.example:plain:1.0"
-            );
+            assertThat(metadata(outer,
+                    "META-INF/jij/com.example/plain-1.0.jar")).contains("Maven-Artifact: com.example:plain:1.0");
             try (var nested = outer.getInputStream(outer.getEntry("META-INF/jij/com.example/library-1.0.jar"))) {
-                assertThat(nested.readAllBytes()).isEqualTo(Files.readAllBytes(this.projectDir.resolve(
-                    "library/build/libs/library-1.0.jar"
-                )));
+                assertThat(nested.readAllBytes()).isEqualTo(Files.readAllBytes(
+                        this.projectDir.resolve("library/build/libs/library-1.0.jar")));
             }
         }
     }
@@ -272,12 +256,12 @@ class JarInJarBuildTest extends BaseFunctionalTest {
 
         var output = runClient("dependencies { jij 'net.test:lib:1.0' }");
         assertThat(output)
-            .as(output)
-            .containsPattern("Name: \\S*lib-1\\.0\\.jar")
-            .containsPattern("Parent: \\S*build/classes/java/main")
-            .contains("Maven-Artifact: net.test:lib:1.0")
-            .contains("Required-By: com.example:test-project")
-            .doesNotContain("SHA-256");
+                .as(output)
+                .containsPattern("Name: \\S*lib-1\\.0\\.jar")
+                .containsPattern("Parent: \\S*build/classes/java/main")
+                .contains("Maven-Artifact: net.test:lib:1.0")
+                .contains("Required-By: com.example:test-project")
+                .doesNotContain("SHA-256");
     }
 
     @Test
@@ -292,22 +276,19 @@ class JarInJarBuildTest extends BaseFunctionalTest {
         mod.putAll(nested("bundled", inner, "Required-By: mod"));
         module("mod", "1.0", jar(mod, Map.of()));
 
-        var output = runClient(
-            "dependencies { jij deobf('net.test:outer:1.0'); runtimeOnly deobf('net.test:mod:1.0') }"
-        );
+        var output = runClient("dependencies { jij deobf('net.test:outer:1.0'); runtimeOnly "
+                        + "deobf('net.test:mod:1.0') }");
         assertThat(output)
-            .as(output)
-            .containsPattern("Name: \\S*outer-1\\.0-deobf\\.jar\\s+Parent: \\S*build/classes/java/main")
-            .containsPattern(
-                "Name: \\S*outer-1\\.0-deobf\\.jij/net\\.test/inner-1\\.0\\.jar\\s+Parent: \\S*outer-1\\.0-deobf\\.jar"
-            )
-            .containsPattern(
-                "Name: \\S*mod-1\\.0-deobf\\.jij/net\\.test/bundled-1\\.0\\.jar\\s+Parent: \\S*mod-1\\.0-deobf\\.jar"
-            )
-            .contains("Maven-Artifact: net.test:bundled:1.0")
-            .contains("Required-By: mod")
-            .doesNotContainPattern("Name: \\S*/outer-1\\.0\\.jar")
-            .doesNotContain("SHA-256");
+                .as(output)
+                .containsPattern("Name: \\S*outer-1\\.0-deobf\\.jar\\s+Parent: \\S*build/classes/java/main")
+                .containsPattern("Name: \\S*outer-1\\.0-deobf\\.jij/net\\.test/inner-1\\.0\\.jar\\s+Parent: "
+                                + "\\S*outer-1\\.0-deobf\\.jar")
+                .containsPattern("Name: \\S*mod-1\\.0-deobf\\.jij/net\\.test/bundled-1\\.0\\.jar\\s+Parent: "
+                                + "\\S*mod-1\\.0-deobf\\.jar")
+                .contains("Maven-Artifact: net.test:bundled:1.0")
+                .contains("Required-By: mod")
+                .doesNotContainPattern("Name: \\S*/outer-1\\.0\\.jar")
+                .doesNotContain("SHA-256");
     }
 
     @Test
@@ -319,32 +300,28 @@ class JarInJarBuildTest extends BaseFunctionalTest {
 
         this.project.runner(args("reobfJar")).build();
         try (var outer = new ZipFile(this.projectDir.resolve(OUTER).toFile())) {
-            assertThat(metadata(outer, "META-INF/jij/net.test/lib-1.0-all.jar")).contains(
-                "Maven-Artifact: net.test:lib:1.0:all"
-            );
-            assertThat(metadata(outer, "META-INF/jij/net.test/snap-1.0-SNAPSHOT.jar")).contains(
-                "Maven-Artifact: net.test:snap:1.0-SNAPSHOT"
-            );
+            assertThat(metadata(outer,
+                    "META-INF/jij/net.test/lib-1.0-all.jar")).contains("Maven-Artifact: net.test:lib:1.0:all");
+            assertThat(metadata(outer, "META-INF/jij/net.test/snap-1.0-SNAPSHOT.jar")).contains("Maven-Artifact: "
+                            + "net.test:snap:1.0-SNAPSHOT");
         }
     }
 
     @Test
     void nestsTheSrgJarOfADeobfDependencyAndCompilesAgainstMcp() throws IOException {
         var raw = module("srglib", "1.0", jar(classes("net/test/srglib/SrgLib"), Map.of()));
-        workspace(
-            """
-            dependencies { jij deobf('net.test:srglib:1.0') }
-            tasks.register('printCompile') {
-                def files = configurations.compileClasspath.incoming.files
-                doLast { files.each { println 'COMPILE ' + it.name } }
-            }
-            """
-        );
+        workspace("""
+                  dependencies { jij deobf('net.test:srglib:1.0') }
+                  tasks.register('printCompile') {
+                      def files = configurations.compileClasspath.incoming.files
+                      doLast { files.each { println 'COMPILE ' + it.name } }
+                  }
+                  """);
 
         var output = this.project.runner(args("reobfJar", "printCompile")).build().getOutput();
         assertThat(output).as(output).contains("COMPILE srglib-1.0-deobf.jar").doesNotContain("COMPILE srglib-1.0.jar");
         try (var outer = new ZipFile(this.projectDir.resolve(OUTER).toFile()); var nested = outer.getInputStream(
-            outer.getEntry("META-INF/jij/net.test/srglib-1.0.jar"))) {
+                outer.getEntry("META-INF/jij/net.test/srglib-1.0.jar"))) {
             assertThat(nested.readAllBytes()).isEqualTo(Files.readAllBytes(raw));
         }
     }
@@ -354,12 +331,10 @@ class JarInJarBuildTest extends BaseFunctionalTest {
         var uses = calling("net/test/mcp/Uses", "net/minecraft/Block", "getName", "()Ljava/lang/String;");
         module("mcplib", "1.0", jar(Map.of("net/test/mcp/Uses.class", uses), Map.of()));
         Files.writeString(this.projectDir.resolve("mcp2srg.tsrg"), MCP_TO_SRG);
-        workspace(
-            """
-            dependencies { jij 'net.test:mcplib:1.0' }
-            tasks.named('reobfJar') { map.setFrom(file('mcp2srg.tsrg')) }
-            """
-        );
+        workspace("""
+                  dependencies { jij 'net.test:mcplib:1.0' }
+                  tasks.named('reobfJar') { map.setFrom(file('mcp2srg.tsrg')) }
+                  """);
 
         var failure = this.project.runner(args("reobfJar")).buildAndFail().getOutput();
         assertThat(failure).as(failure).contains("references Minecraft by MCP names");
@@ -370,30 +345,26 @@ class JarInJarBuildTest extends BaseFunctionalTest {
     void warnsOnSharedClassesAndTheOtherSide() throws IOException {
         module("first", "1.0", jar(classes("net/test/shared/Shared"), Map.of()));
         module("second", "1.0", jar(classes("net/test/shared/Shared"), Map.of("ModSide", "SERVER")));
-        Files.writeString(
-            Files.createDirectories(this.projectDir.resolve("src/main/resources")).resolve("mod.json"),
-            "{\"id\":\"testmod\",\"version\":\"1.0\",\"side\":\"client\"}"
-        );
+        Files.writeString(Files.createDirectories(this.projectDir.resolve("src/main/resources")).resolve("mod.json"),
+                "{\"id\":\"testmod\",\"version\":\"1.0\",\"side\":\"client\"}");
         workspace("dependencies { jij 'net.test:first:1.0'; jij 'net.test:second:1.0' }");
 
         var output = this.project.runner(args("reobfJar")).build().getOutput();
         assertThat(output)
-            .as(output)
-            .contains("hold the same classes, such as net/test/shared/Shared.class")
-            .contains("is for the server side, but test-project-1.0.jar is for the client side");
+                .as(output)
+                .contains("hold the same classes, such as net/test/shared/Shared.class")
+                .contains("is for the server side, but test-project-1.0.jar is for the client side");
     }
 
     @Test
     void failsWhenTwoJarsNestUnderOneKey() throws IOException {
         libs();
-        workspace(
-            """
-            dependencies {
-                jij cleanroom.jij.file('libs/x.jar', 'com.foo:x:1.2')
-                jij cleanroom.jij.file('libs/y.jar', 'com.foo:x:1.2')
-            }
-            """
-        );
+        workspace("""
+                  dependencies {
+                      jij cleanroom.jij.file('libs/x.jar', 'com.foo:x:1.2')
+                      jij cleanroom.jij.file('libs/y.jar', 'com.foo:x:1.2')
+                  }
+                  """);
 
         var failure = this.project.runner(args("reobfJar")).buildAndFail().getOutput();
         assertThat(failure).as(failure).contains("both nest as com.foo:x");
@@ -405,12 +376,10 @@ class JarInJarBuildTest extends BaseFunctionalTest {
         module("dep", "0.9", jar(classes("net/test/dep/Dep"), Map.of()));
         module("dep", "1.0", jar(classes("net/test/dep/Dep"), Map.of()));
         module("lib", "1.0", jar(classes("net/test/lib/Lib"), Map.of()), "net.test:dep:1.0");
-        workspace(
-            """
-            dependencies { jij 'net.test:lib:1.0' }
-            configurations.configureEach { resolutionStrategy.force 'net.test:dep:0.9' }
-            """
-        );
+        workspace("""
+                  dependencies { jij 'net.test:lib:1.0' }
+                  configurations.configureEach { resolutionStrategy.force 'net.test:dep:0.9' }
+                  """);
 
         var failure = this.project.runner(args("reobfJar")).buildAndFail().getOutput();
         assertThat(failure).as(failure).contains("net.test:dep resolved to 0.9").contains("asks for [1.0,)");
@@ -430,9 +399,9 @@ class JarInJarBuildTest extends BaseFunctionalTest {
 
         var output = this.project.runner(args("reobfJar")).build().getOutput();
         assertThat(output)
-            .as(output)
-            .contains("net.test:game:1.0 depends on net.test:dep:1.0, which is not nested")
-            .doesNotContain("depends on net.test:carried:1.0");
+                .as(output)
+                .contains("net.test:game:1.0 depends on net.test:dep:1.0, which is not nested")
+                .doesNotContain("depends on net.test:carried:1.0");
         try (var outer = new ZipFile(this.projectDir.resolve(OUTER).toFile())) {
             assertThat(outer.getEntry("META-INF/jij/net.test/dep-1.0.jar")).isNull();
             assertThat(outer.getEntry("META-INF/jij/net.test/carried-1.0.jar")).isNull();
@@ -482,10 +451,8 @@ class JarInJarBuildTest extends BaseFunctionalTest {
     void digestsTheJarAfterNesting() throws IOException {
         module("lib", "1.0", jar(classes("net/test/lib/Lib"), Map.of()));
         var resources = Files.createDirectories(this.projectDir.resolve("src/main/resources"));
-        Files.writeString(
-            resources.resolve("mod.json"),
-            "{\"id\": \"examplemod\", \"version\": \"${version}\", \"checkForTamper\": true}"
-        );
+        Files.writeString(resources.resolve("mod.json"),
+                "{\"id\": \"examplemod\", \"version\": \"${version}\", \"checkForTamper\": true}");
         workspace("dependencies { jij 'net.test:lib:1.0' }");
 
         this.project.runner(args("reobfJar")).build();
@@ -502,30 +469,26 @@ class JarInJarBuildTest extends BaseFunctionalTest {
     void marksDirectDependenciesOptionalInThePom() throws IOException {
         module("lib", "1.0", jar(classes("net/test/lib/Lib"), Map.of()));
         plainProject();
-        workspace(
-            """
-            apply plugin: 'maven-publish'
-            dependencies { jij 'net.test:lib:1.0'; jij project(':plain') }
-            publishing { publications { mod(MavenPublication) { from components.java } } }
-            """
-        );
+        workspace("""
+                  apply plugin: 'maven-publish'
+                  dependencies { jij 'net.test:lib:1.0'; jij project(':plain') }
+                  publishing { publications { mod(MavenPublication) { from components.java } } }
+                  """);
 
         this.project.runner(args("generatePomFileForModPublication")).build();
         var pom = Files.readString(this.projectDir.resolve("build/publications/mod/pom-default.xml"));
         assertThat(pom)
-            .as(pom)
-            .containsPattern("<artifactId>lib</artifactId>(?:(?!</dependency>)[\\s\\S])*<optional>true</optional>")
-            .containsPattern("<artifactId>plain</artifactId>(?:(?!</dependency>)[\\s\\S])*<optional>true</optional>");
+                .as(pom)
+                .containsPattern("<artifactId>lib</artifactId>(?:(?!</dependency>)[\\s\\S])*<optional>true</optional>")
+                .containsPattern("<artifactId>plain</artifactId>(?:(?!</dependency>)[\\s\\S])*<optional>true</optional>");
     }
 
     @Test
     void failsOutsideUserdev() throws IOException {
-        this.project.vanilla(
-            """
-            repositories { mavenCentral() }
-            dependencies { jij 'com.google.code.gson:gson:2.11.0' }
-            """
-        );
+        this.project.vanilla("""
+                             repositories { mavenCentral() }
+                             dependencies { jij 'com.google.code.gson:gson:2.11.0' }
+                             """);
 
         var failure = this.project.runner("help", "--offline").buildAndFail().getOutput();
         assertThat(failure).as(failure).contains("jij dependencies are only nested in userdev mode");
@@ -554,9 +517,8 @@ class JarInJarBuildTest extends BaseFunctionalTest {
         for (var dependency : dependencies) {
             var parts = dependency.split(":");
             declared.append(
-                "<dependency><groupId>%s</groupId><artifactId>%s</artifactId><version>%s</version></dependency>".formatted(
-                    parts[0], parts[1], parts[2]
-                ));
+                    "<dependency><groupId>%s</groupId><artifactId>%s</artifactId><version>%s</version></dependency>".formatted(parts[0],
+                            parts[1], parts[2]));
         }
         pom(directory.resolve(artifact + "-" + version + ".pom"), artifact, version, declared.toString());
         return file;
@@ -577,26 +539,22 @@ class JarInJarBuildTest extends BaseFunctionalTest {
         Files.writeString(this.projectDir.resolve("settings.gradle"), "include 'plain'\n", StandardOpenOption.APPEND);
         var plain = Files.createDirectories(this.projectDir.resolve("plain/src/main/java/plain"));
         Files.writeString(plain.resolve("Plain.java"), "package plain; public class Plain { }");
-        Files.writeString(
-            this.projectDir.resolve("plain/build.gradle"),
-            "plugins { id 'java' }\ngroup = 'com.example'\nversion = '1.0'\n" +
-                "java.toolchain.languageVersion = JavaLanguageVersion.of(25)\n"
-        );
+        Files.writeString(this.projectDir.resolve("plain/build.gradle"),
+                "plugins { id 'java' }\ngroup = 'com.example'\nversion = '1.0'\n"
+                        + "java.toolchain.languageVersion = JavaLanguageVersion.of(25)\n");
     }
 
     private void workspace(String body) throws IOException {
         var source = this.projectDir.resolve("src/main/java/example/Mod.java");
         Files.createDirectories(source.getParent());
         Files.writeString(source, "package example; public class Mod { }");
-        this.project.build(
-            UserdevFixture.PREAMBLE +
-                """
-                version = '1.0'
-                repositories { maven { url = layout.projectDirectory.dir('fixture-repo') } }
-                dependencies { implementation cleanroom.userdev('%s') }
-                """.formatted(VERSION) +
-                body
-        );
+        this.project.build(UserdevFixture.PREAMBLE
+                        + """
+                          version = '1.0'
+                          repositories { maven { url = layout.projectDirectory.dir('fixture-repo') } }
+                          dependencies { implementation cleanroom.userdev('%s') }
+                          """.formatted(VERSION)
+                        + body);
     }
 
     /** Publishes a unique snapshot, whose jar carries the timestamp in its file name. */
@@ -606,45 +564,38 @@ class JarInJarBuildTest extends BaseFunctionalTest {
         var directory = directory(artifact, version);
         Files.write(directory.resolve(artifact + "-" + unique + ".jar"), jar);
         pom(directory.resolve(artifact + "-" + unique + ".pom"), artifact, version, "");
-        Files.writeString(
-            directory.resolve("maven-metadata.xml"),
-            """
-            <?xml version="1.0" encoding="UTF-8"?>
-            <metadata><groupId>net.test</groupId><artifactId>%1$s</artifactId><version>%2$s</version>
-            <versioning><snapshot><timestamp>%3$s</timestamp><buildNumber>%4$d</buildNumber></snapshot>
-            <lastUpdated>20260101120000</lastUpdated><snapshotVersions>
-            <snapshotVersion><extension>jar</extension><value>%5$s</value><updated>20260101120000</updated></snapshotVersion>
-            <snapshotVersion><extension>pom</extension><value>%5$s</value><updated>20260101120000</updated></snapshotVersion>
-            </snapshotVersions></versioning></metadata>
-            """.formatted(artifact, version, timestamp, build, unique)
-        );
+        Files.writeString(directory.resolve("maven-metadata.xml"),
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <metadata><groupId>net.test</groupId><artifactId>%1$s</artifactId><version>%2$s</version>
+                <versioning><snapshot><timestamp>%3$s</timestamp><buildNumber>%4$d</buildNumber></snapshot>
+                <lastUpdated>20260101120000</lastUpdated><snapshotVersions>
+                <snapshotVersion><extension>jar</extension><value>%5$s</value><updated>20260101120000</updated></snapshotVersion>
+                <snapshotVersion><extension>pom</extension><value>%5$s</value><updated>20260101120000</updated></snapshotVersion>
+                </snapshotVersions></versioning></metadata>
+                """.formatted(artifact, version, timestamp, build, unique));
     }
 
     /** Runs {@code runClient} with a main class that prints the list handed to Bedrock. */
     private String runClient(String body) throws IOException {
         var main = this.projectDir.resolve("src/main/java/example/Main.java");
         Files.createDirectories(main.getParent());
-        Files.writeString(
-            main,
-            """
-            package example;
-            public final class Main {
-                public static void main(String[] args) throws Exception {
-                    var list = java.nio.file.Path.of(System.getProperty("cleanroom.bedrock.jij"));
-                    System.out.println("LIST " + java.nio.file.Files.readString(list).replace("\\r\\n ", ""));
+        Files.writeString(main,
+                """
+                package example;
+                public final class Main {
+                    public static void main(String[] args) throws Exception {
+                        var list = java.nio.file.Path.of(System.getProperty("cleanroom.bedrock.jij"));
+                        System.out.println("LIST " + java.nio.file.Files.readString(list).replace("\\r\\n ", ""));
+                    }
                 }
-            }
-            """
-        );
+                """);
         workspace(body + "\ntasks.named('runClient') { mainClass = 'example.Main' }\n");
         var arguments = args("runClient", "-x", "downloadAssets", "-x", "downloadAssetIndex");
-        this.project.seedLauncherMeta(
-            this.projectDir.resolve(UserdevFixture.CACHE_DIRECTORY), "1.12.2",
-            "{\"id\":\"1.12.2\",\"assetIndex\":{\"id\":\"1.12\"},\"libraries\":[]}"
-        );
-        Files.createDirectories(this.projectDir.resolve(
-            UserdevFixture.CACHE_DIRECTORY + "/versions/1.12.2/natives/vanilla"
-        ));
+        this.project.seedLauncherMeta(this.projectDir.resolve(UserdevFixture.CACHE_DIRECTORY), "1.12.2",
+                "{\"id\":\"1.12.2\",\"assetIndex\":{\"id\":\"1.12\"},\"libraries\":[]}");
+        Files.createDirectories(this.projectDir.resolve(UserdevFixture.CACHE_DIRECTORY
+                        + "/versions/1.12.2/natives/vanilla"));
         return this.project.runner(arguments).build().getOutput();
     }
 

@@ -93,10 +93,9 @@ public abstract class CleanroomInfo extends DefaultTask {
         getTools().get().forEach((name, notation) -> logger.lifecycle("    {}: {}", name, notation));
         logger.lifecycle("  offline client readiness:");
         getOfflineCacheFiles()
-            .get()
-            .forEach((name, path) -> logger.lifecycle(
-                "    {}: {} ({})", name, new File(path).isFile() ? "ready" : "missing", path
-            ));
+                .get()
+                .forEach((name, path) -> logger.lifecycle("    {}: {} ({})", name,
+                        new File(path).isFile() ? "ready" : "missing", path));
     }
 
 }

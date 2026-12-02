@@ -18,8 +18,6 @@ import com.cleanroommc.gradle.api.util.LaunchArguments;
 import com.cleanroommc.launcherutils.version.VersionJson;
 import com.cleanroommc.platformutils.Platform;
 
-import org.apache.commons.io.FileUtils;
-
 import org.gradle.api.GradleException;
 import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.file.ProjectLayout;
@@ -40,9 +38,9 @@ import net.minecraftforge.fml.relauncher.Side;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Scanner;
 import java.util.Set;
@@ -80,12 +78,10 @@ public abstract class RunMinecraft extends LazilyConstructedJavaExec {
         this.getOffline().convention(false);
         this.getLauncherVersion().convention("dev");
         this.getMainClass()
-            .convention(
-                this.getSide()
-                    .map(side -> side.isClient()
-                        ? "net.minecraft.client.main.Main"
-                        : "net.minecraft.server.MinecraftServer")
-            );
+                .convention(this.getSide()
+                                .map(side -> side.isClient()
+                                        ? "net.minecraft.client.main.Main"
+                                        : "net.minecraft.server.MinecraftServer"));
 
         this.setStandardInput(System.in);
         this.setStandardOutput(System.out);
@@ -199,17 +195,16 @@ public abstract class RunMinecraft extends LazilyConstructedJavaExec {
         var side = this.getSide().get();
 
         if (this.getNatives().isPresent()) {
-            this.systemProperty(
-                "java.library.path",
-                joinLibraryPath(System.getProperty("java.library.path"), this.getNatives().get().getAsFile())
-            );
+            this.systemProperty("java.library.path",
+                    joinLibraryPath(System.getProperty("java.library.path"), this.getNatives().get().getAsFile()));
         }
 
         if (!this.setCustomWorkingDir) {
-            super.setWorkingDir(IO.runDir(
-                this.getProjectLayout().getProjectDirectory().getAsFile(), this.getMinecraftVersion().get(),
-                this.getEnv().get(), side
-            ));
+            var dir = new File(this.getProjectLayout().getProjectDirectory().getAsFile(),
+                    "run/" + this.getMinecraftVersion().get() + "/" + this.getEnv().get() + "/"
+                            + side.name().toLowerCase(Locale.ENGLISH));
+            dir.mkdirs();
+            super.setWorkingDir(dir);
         }
 
         var consumerArgs = new ArrayList<>(this.getArgs());
@@ -227,18 +222,17 @@ public abstract class RunMinecraft extends LazilyConstructedJavaExec {
             if (!serverProperties.exists()) {
                 logger.warn("Start the server in offline mode? If yes, type 'y': ");
                 try {
-                    FileUtils.write(serverProperties, "online-mode=" + !consoleInput(), StandardCharsets.UTF_8);
+                    IO.writeString(serverProperties.toPath(), "online-mode=" + !consoleInput());
                 } catch (IOException e) {
                     logger.error("Issue writing online mode to file, it will be set to true at runtime by default.", e);
                 }
             }
             var eula = new File(this.getWorkingDir(), "eula.txt");
             if (!eula.exists()) {
-                logger.warn(
-                    "Do you accept the Minecraft EULA (https://www.minecraft.net/en-us/eula)? If yes, type 'y': "
-                );
+                logger.warn("Do you accept the Minecraft EULA (https://www.minecraft.net/en-us/eula)? If yes, type "
+                                + "'y': ");
                 try {
-                    FileUtils.write(eula, "eula=" + consoleInput(), StandardCharsets.UTF_8);
+                    IO.writeString(eula.toPath(), "eula=" + consoleInput());
                 } catch (IOException e) {
                     logger.error("Issue accepting EULA!", e);
                 }
@@ -250,19 +244,16 @@ public abstract class RunMinecraft extends LazilyConstructedJavaExec {
     protected void afterExec() {
         var result = this.getExecutionResult().getOrNull();
         if (result != null && !STOPPED_EXITS.contains(result.getExitValue())) {
-            throw new GradleException(
-                "Minecraft crashed (exit code " + result.getExitValue() +
-                    "). See the log above and the crash-reports directory."
-            );
+            throw new GradleException("Minecraft crashed (exit code " + result.getExitValue()
+                            + "). See the log above and the crash-reports directory.");
         }
     }
 
     private void generateArguments(Side side) {
         if (side.isClient() && this.getEnv().get() == Environment.VANILLA) {
             var meta = this.getVersionMeta().get();
-            var launch = new LaunchArguments(
-                meta, buildSubstitutions(meta), Platform.current(), this.getLogger()::warn
-            );
+            var launch = new LaunchArguments(meta, buildSubstitutions(meta), Platform.current(),
+                    this.getLogger()::warn);
             if (launch.hasGameArguments()) {
                 this.args(launch.gameArguments().toArray());
                 var jvm = launch.jvmArguments();
@@ -272,10 +263,9 @@ public abstract class RunMinecraft extends LazilyConstructedJavaExec {
                 return;
             }
             this.getLogger()
-                .warn(
-                    "Version meta for {} declares neither 'arguments' nor 'minecraftArguments'; using legacy launch arguments.",
-                    this.getMinecraftVersion().get()
-                );
+                    .warn("Version meta for {} declares neither 'arguments' nor 'minecraftArguments'; using legacy "
+                                    + "launch arguments.",
+                            this.getMinecraftVersion().get());
         }
         appendLegacyArguments(side);
     }
@@ -289,10 +279,8 @@ public abstract class RunMinecraft extends LazilyConstructedJavaExec {
         if (side.isServer()) {
             return;
         }
-        this.args(
-            "--assetIndex", this.getAssetIndexVersion(), "--assetsDir", this.getVanillaAssetsLocation(), "--username",
-            this.getUsername(), "--uuid", this.getUUID(), "--accessToken", this.getAccessToken()
-        );
+        this.args("--assetIndex", this.getAssetIndexVersion(), "--assetsDir", this.getVanillaAssetsLocation(),
+                "--username", this.getUsername(), "--uuid", this.getUUID(), "--accessToken", this.getAccessToken());
     }
 
     private Map<String, String> buildSubstitutions(VersionJson meta) {

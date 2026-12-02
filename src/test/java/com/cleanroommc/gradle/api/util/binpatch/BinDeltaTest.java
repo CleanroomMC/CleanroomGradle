@@ -58,29 +58,23 @@ class BinDeltaTest {
             if (original.length > 16 && revised.length > 16) {
                 var offset = random.nextInt(original.length - 16);
                 var at = random.nextInt(revised.length - 16);
-                System.arraycopy(
-                    original, offset, revised, at,
-                    Math.min(48, Math.min(original.length - offset, revised.length - at))
-                );
+                System.arraycopy(original, offset, revised, at,
+                        Math.min(48, Math.min(original.length - offset, revised.length - at)));
             }
             assertRoundTrip(original, revised);
         }
     }
 
     @ParameterizedTest
-    @CsvSource(
-        {
-            "00800101,   COPY range is outside the original buffer",
-            "010a0102,   INSERT length exceeds the remaining delta",
-            "07,         unknown operation tag",
-            "00,         Truncated VarInt",
-            "01ffffffff08, VarInt exceeds signed int range"
-        }
-    )
+    @CsvSource({
+                    "00800101,   COPY range is outside the original buffer",
+                    "010a0102,   INSERT length exceeds the remaining delta", "07,         unknown operation tag",
+                    "00,         Truncated VarInt", "01ffffffff08, VarInt exceeds signed int range"
+            })
     void rejectsMalformedDeltas(String delta, String message) {
         assertThatThrownBy(() -> BinDelta.decode(new byte[16], HexFormat.of().parseHex(delta)))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining(message);
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(message);
     }
 
 }

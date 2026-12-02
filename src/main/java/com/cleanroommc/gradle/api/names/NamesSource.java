@@ -12,11 +12,7 @@ package com.cleanroommc.gradle.api.names;
 
 import com.cleanroommc.gradle.api.util.IO;
 
-import org.apache.commons.codec.digest.DigestUtils;
-
 import java.io.File;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -32,12 +28,11 @@ import java.util.Map;
  *   <li>{@code tiny2:<first-12-hex-of-sha256-of-file>} which is a sha256 content hash of the Tiny2 file.</li>
  * </ul>
  */
-public record NamesSource(
-    String id,
-    Map<String, String> methods,
-    Map<String, String> fields,
-    Map<String, String> params,
-    Map<String, String> docs) {
+public record NamesSource(String id,
+        Map<String, String> methods,
+        Map<String, String> fields,
+        Map<String, String> params,
+        Map<String, String> docs) {
 
     /**
      * Resolves a names source from a Tiny2 file.
@@ -48,11 +43,7 @@ public record NamesSource(
     }
 
     public static String tiny2Id(File tinyFile) {
-        try (var in = IO.in(tinyFile)) {
-            return "tiny2:" + DigestUtils.sha256Hex(in).substring(0, 12);
-        } catch (IOException e) {
-            throw new UncheckedIOException("Failed to hash Tiny2 mappings " + tinyFile, e);
-        }
+        return "tiny2:" + IO.sha256Hex(tinyFile.toPath()).substring(0, 12);
     }
 
     public static String mcpId(String artifactName, String version) {

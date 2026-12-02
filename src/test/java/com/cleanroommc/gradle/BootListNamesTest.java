@@ -104,14 +104,14 @@ class BootListNamesTest extends BaseFunctionalTest {
                             """.formatted(String.join(", ", classifiers)));
 
         this.project.runner("writeBootList", "writeInstallProfile", "publishMmcPackZip").build();
-        PluginBuild.reused(
-            this.project.runner("writeBootList", "writeInstallProfile", "publishMmcPackZip").build().getOutput()
-        );
+        PluginBuild.reused(this.project
+                        .runner("writeBootList", "writeInstallProfile", "publishMmcPackZip")
+                        .build()
+                        .getOutput());
 
         var boot = new HashSet<String>();
-        for (var line : Files.readAllLines(this.projectDir.resolve(
-            "build/generated/bootList/META-INF/cleanroom/boot.list"
-        ))) {
+        for (var line : Files.readAllLines(
+                this.projectDir.resolve("build/generated/bootList/META-INF/cleanroom/boot.list"))) {
             if (line.startsWith("library ")) {
                 boot.add(line.substring("library ".length()));
             }
@@ -127,11 +127,10 @@ class BootListNamesTest extends BaseFunctionalTest {
         assertThat(fileNames(version.getAsJsonArray("libraries"), true)).as("installer").containsAll(boot);
 
         try (var pack = new ZipFile(dist.resolve("mmc-installer.zip").toFile())) {
-            var patch = JsonParser.parseReader(new InputStreamReader(
-                pack.getInputStream(pack.getEntry("patches/net.minecraftforge.json")),
-                StandardCharsets.UTF_8
-            ))
-                .getAsJsonObject();
+            var patch = JsonParser.parseReader(new InputStreamReader(pack.getInputStream(
+                            pack.getEntry("patches/net.minecraftforge.json")),
+                    StandardCharsets.UTF_8))
+                    .getAsJsonObject();
             assertThat(fileNames(patch.getAsJsonArray("libraries"), false)).as("MMC pack").containsAll(boot);
         }
     }
@@ -142,54 +141,50 @@ class BootListNamesTest extends BaseFunctionalTest {
     @Test
     void bootLibrariesMustHaveAJarForEveryPlatform() throws IOException {
         module("example", "native", "1.0", "win_amd64");
-        this.project.loader(
-            """
-            group = 'com.cleanroommc'
-            version = '0.1.0'
-            repositories {
-                maven { url = layout.projectDirectory.dir('fixture-repo') }
-            }
-            cleanroom.natives {
-                zstdNative { classifiers = ['windows-x64': 'win_amd64'] }
-            }
-            dependencies {
-                zstdNative 'example:native:1.0'
-            }
-            cleanroom.loader.bootLibraries = ['example:native']
-            tasks.named('writeBootList') { classes = layout.projectDirectory.dir('classes') }
-            gradle.projectsEvaluated {
-                ['vanilla', 'distributionLibraries', 'distributionNatives'].each { name ->
-                    configurations.named(name) { withDependencies { it.clear() } }
-                }
-            }
-            """
-        );
+        this.project.loader("""
+                            group = 'com.cleanroommc'
+                            version = '0.1.0'
+                            repositories {
+                                maven { url = layout.projectDirectory.dir('fixture-repo') }
+                            }
+                            cleanroom.natives {
+                                zstdNative { classifiers = ['windows-x64': 'win_amd64'] }
+                            }
+                            dependencies {
+                                zstdNative 'example:native:1.0'
+                            }
+                            cleanroom.loader.bootLibraries = ['example:native']
+                            tasks.named('writeBootList') { classes = layout.projectDirectory.dir('classes') }
+                            gradle.projectsEvaluated {
+                                ['vanilla', 'distributionLibraries', 'distributionNatives'].each { name ->
+                                    configurations.named(name) { withDependencies { it.clear() } }
+                                }
+                            }
+                            """);
 
         var output = this.project.runner("writeBootList").buildAndFail().getOutput();
         assertThat(output)
-            .as(output)
-            .contains("example:native is a boot library, but cleanroom.natives.zstdNative maps no jar for [")
-            .contains("linux-x64");
+                .as(output)
+                .contains("example:native is a boot library, but cleanroom.natives.zstdNative maps no jar for [")
+                .contains("linux-x64");
     }
 
     private void module(String group, String artifact, String version, String classifier) throws IOException {
         var directory = this.projectDir
-            .resolve("fixture-repo")
-            .resolve(group.replace('.', '/'))
-            .resolve(artifact)
-            .resolve(version);
+                .resolve("fixture-repo")
+                .resolve(group.replace('.', '/'))
+                .resolve(artifact)
+                .resolve(version);
         Files.createDirectories(directory);
-        Files.writeString(
-            directory.resolve(artifact + "-" + version + ".pom"),
-            """
-            <project>
-                <modelVersion>4.0.0</modelVersion>
-                <groupId>%s</groupId>
-                <artifactId>%s</artifactId>
-                <version>%s</version>
-            </project>
-            """.formatted(group, artifact, version)
-        );
+        Files.writeString(directory.resolve(artifact + "-" + version + ".pom"),
+                """
+                <project>
+                    <modelVersion>4.0.0</modelVersion>
+                    <groupId>%s</groupId>
+                    <artifactId>%s</artifactId>
+                    <version>%s</version>
+                </project>
+                """.formatted(group, artifact, version));
         var jar = artifact + "-" + version + (classifier == null ? "" : "-" + classifier) + ".jar";
         new JarOutputStream(Files.newOutputStream(directory.resolve(jar))).close();
     }

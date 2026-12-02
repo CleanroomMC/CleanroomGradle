@@ -10,11 +10,10 @@
 
 package com.cleanroommc.gradle.api.task.mcp;
 
+import com.cleanroommc.gradle.api.names.CsvNames;
 import com.cleanroommc.gradle.api.names.NamesSource;
 import com.cleanroommc.gradle.api.names.SourceRenamer;
-
-import de.siegmar.fastcsv.reader.CsvReader;
-import org.apache.commons.io.FileUtils;
+import com.cleanroommc.gradle.api.util.IO;
 
 import org.gradle.api.DefaultTask;
 import org.gradle.api.InvalidUserDataException;
@@ -33,8 +32,10 @@ import org.gradle.api.tasks.PathSensitive;
 import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
 
-import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.HashSet;
 
@@ -98,44 +99,31 @@ public abstract class RemapSrg2Mcp extends DefaultTask {
             files.addAll(parameterMappings);
 
             for (var file : files) {
-                try (var reader = CsvReader.builder().ofNamedCsvRecord(file.toPath())) {
-                    for (var record : reader) {
-                        var searge = record.getField(record.getHeader().contains("searge") ? "searge" : "param");
-                        names.put(searge, record.getField("name"));
-                        if (record.getHeader().contains("desc")) {
-                            var desc = record.getField("desc");
-                            if (!desc.isEmpty()) {
-                                docs.put(searge, desc);
-                            }
-                        }
-                    }
-                } catch (Throwable t) {
-                    throw new RuntimeException("Unexpected error", t);
-                }
+                CsvNames.read(file.toPath(), names, docs);
             }
         }
 
-        var mcpSourceDir = this.getMcpSource().get().getAsFile();
+        var mcpSourceDir = this.getMcpSource().get().getAsFile().toPath();
 
         this.getSrgSource().getAsFileTree().visit(fvd -> {
-            if (!fvd.isDirectory()) {
-                var file = fvd.getFile();
-                if (!file.getName().endsWith(".java")) {
-                    this.getLogger().lifecycle("Skipping over {} when remapping.", file);
+            if (fvd.isDirectory()) {
+                return;
+            }
+            var file = fvd.getFile();
+            if (!file.getName().endsWith(".java")) {
+                this.getLogger().lifecycle("Skipping over {} when remapping.", file);
+                return;
+            }
+            var target = mcpSourceDir.resolve(fvd.getRelativePath().getPathString());
+            try {
+                var data = Files.readAllLines(file.toPath(), StandardCharsets.UTF_8);
+                if (data.isEmpty()) {
+                    this.getLogger().lifecycle("Skipping over {} when remapping. As file is empty.", file);
                 } else {
-                    var relativePath = fvd.getRelativePath().getPathString();
-                    var newFile = new File(mcpSourceDir, relativePath);
-                    try {
-                        var data = FileUtils.readLines(file, StandardCharsets.UTF_8);
-                        if (data.isEmpty()) {
-                            this.getLogger().lifecycle("Skipping over {} when remapping. As file is empty.", file);
-                        } else {
-                            FileUtils.writeLines(newFile, StandardCharsets.UTF_8.name(), SourceRenamer.rename(data, names, docs), "\n", false);
-                        }
-                    } catch (Throwable t) {
-                        throw new RuntimeException("Unexpected error", t);
-                    }
+                    IO.writeLines(target, SourceRenamer.rename(data, names, docs));
                 }
+            } catch (IOException e) {
+                throw new UncheckedIOException("Failed to remap " + file, e);
             }
         });
     }

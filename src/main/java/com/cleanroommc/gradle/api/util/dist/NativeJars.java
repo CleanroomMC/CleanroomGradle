@@ -46,8 +46,8 @@ public record NativeJars(Map<String, String> platforms) {
         if (coordinate.classifier() == null) {
             return false;
         }
-        return !this.platforms.containsKey(key(coordinate)) &&
-            coordinate.classifier().startsWith(LauncherNames.NATIVES_PREFIX);
+        return !this.platforms.containsKey(key(coordinate))
+                && coordinate.classifier().startsWith(LauncherNames.NATIVES_PREFIX);
     }
 
 }

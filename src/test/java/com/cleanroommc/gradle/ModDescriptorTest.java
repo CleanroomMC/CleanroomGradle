@@ -50,38 +50,32 @@ class ModDescriptorTest extends BaseFunctionalTest {
 
     @Test
     void manifestAttributesBesideModJsonFailWithEveryFinding() throws IOException {
-        buildScript(
-            """
-            jar.manifest.attributes(FMLAT: 'examplemod_at.cfg', MixinConfigs: 'mixins.examplemod.json')
-            """
-        );
+        buildScript("""
+                    jar.manifest.attributes(FMLAT: 'examplemod_at.cfg', MixinConfigs: 'mixins.examplemod.json')
+                    """);
         resource("mod.json", "{\"id\": \"examplemod\", \"version\": \"${version}\"}");
 
         var output = run(false, "jar").getOutput();
 
         assertThat(output)
-            .contains("Cleanroom would reject examplemod-1.0.0-mcp.jar:")
-            .contains(
-                "FMLAT in examplemod-1.0.0-mcp.jar is ignored beside mod.json. Remove FMLAT from jar.manifest " +
-                    "and add \"accessTransformers\": [\"examplemod_at.cfg\"] to mod.json."
-            )
-            .contains("MixinConfigs in examplemod-1.0.0-mcp.jar is ignored beside mod.json");
+                .contains("Cleanroom would reject examplemod-1.0.0-mcp.jar:")
+                .contains("FMLAT in examplemod-1.0.0-mcp.jar is ignored beside mod.json. Remove FMLAT from "
+                                + "jar.manifest "
+                                + "and add \"accessTransformers\": [\"examplemod_at.cfg\"] to mod.json.")
+                .contains("MixinConfigs in examplemod-1.0.0-mcp.jar is ignored beside mod.json");
         this.project.assertProblem("ignored-manifest-attribute");
-        assertThat(Files.readString(this.projectDir.resolve("build/reports/problems/problems-report.html"))).contains(
-            "so examplemod_at.cfg never applies."
-        );
+        assertThat(Files.readString(
+                this.projectDir.resolve("build/reports/problems/problems-report.html"))).contains("so examplemod_at.cfg never applies.");
     }
 
     @Test
     void theSrgJarCarriesSrgNamedAtsTheExpandedVersionAndItsDigest() throws IOException {
         buildScript("");
-        resource(
-            "mod.json",
-            """
-            {"id": "examplemod", "version": "${version}", "checkForTamper": true,
-             "accessTransformers": ["examplemod_at.cfg"]}
-            """
-        );
+        resource("mod.json",
+                """
+                {"id": "examplemod", "version": "${version}", "checkForTamper": true,
+                 "accessTransformers": ["examplemod_at.cfg"]}
+                """);
 
         run(true, "assemble");
 
@@ -97,9 +91,8 @@ class ModDescriptorTest extends BaseFunctionalTest {
 
         PluginBuild.reused(run(true, "assemble").getOutput());
         run(true, "assemble", "-PmodVersion=2.0.0");
-        assertThat(read(this.projectDir.resolve("build/libs/examplemod-2.0.0.jar"), "mod.json")).contains(
-            "\"version\": \"2.0.0\""
-        );
+        assertThat(read(this.projectDir.resolve("build/libs/examplemod-2.0.0.jar"),
+                "mod.json")).contains("\"version\": \"2.0.0\"");
     }
 
     @Test
@@ -118,9 +111,9 @@ class ModDescriptorTest extends BaseFunctionalTest {
     void anUnexpandedOrUnspecifiedVersionFails() throws IOException {
         buildScript("");
         resource("mod.json", "{\"id\": \"examplemod\", \"version\": \"${mod_version}\"}");
-        assertThat(run(false, "jar").getOutput()).contains(
-            "$.version '${mod_version}' still holds a placeholder the build should have expanded"
-        );
+        assertThat(run(false,
+                        "jar").getOutput()).contains("$.version '${mod_version}' still holds a placeholder the build "
+                        + "should have expanded");
         this.project.assertProblem("descriptor-version");
 
         resource("mod.json", "{\"id\": \"examplemod\", \"version\": \"${version}\"}");
@@ -129,77 +122,73 @@ class ModDescriptorTest extends BaseFunctionalTest {
 
     @Test
     void theModBlockWritesModJson() throws IOException {
-        buildScript(
-            """
-            cleanroom {
-                mod {
-                    id = 'examplemod'
-                    name = 'Example Mod'
-                    summary = 'Example Mod.'
-                    license = 'LGPL-3.0-only'
-                    author 'CleanroomMC'
-                    author('CleanroomMC') { role = 'Owner' }
-                    links.put 'issues', 'https://github.com/example/examplemod/issues'
-                    requires 'jei', '[4.16,)'
-                    optional('jei') { version = '[4.16,)'; side = 'client' }
-                    mixins.add 'mixins.examplemod.json'
-                    checkForTamper = true
-                    instance.add 'config/examplemod'
-                    custom.put 'othermod:tab', [icon: 'minecraft:stone', order: 2]
-                }
-            }
-            """
-        );
+        buildScript("""
+                    cleanroom {
+                        mod {
+                            id = 'examplemod'
+                            name = 'Example Mod'
+                            summary = 'Example Mod.'
+                            license = 'LGPL-3.0-only'
+                            author 'CleanroomMC'
+                            author('CleanroomMC') { role = 'Owner' }
+                            links.put 'issues', 'https://github.com/example/examplemod/issues'
+                            requires 'jei', '[4.16,)'
+                            optional('jei') { version = '[4.16,)'; side = 'client' }
+                            mixins.add 'mixins.examplemod.json'
+                            checkForTamper = true
+                            instance.add 'config/examplemod'
+                            custom.put 'othermod:tab', [icon: 'minecraft:stone', order: 2]
+                        }
+                    }
+                    """);
 
         run(true, "jar");
 
-        assertThat(read(this.projectDir.resolve("build/libs/examplemod-1.0.0-mcp.jar"), "mod.json")).isEqualTo(
-            """
-            {
-              "schema": 1,
-              "id": "examplemod",
-              "version": "1.0.0",
-              "name": "Example Mod",
-              "summary": "Example Mod.",
-              "license": "LGPL-3.0-only",
-              "authors": [
-                "CleanroomMC",
-                {
-                  "name": "CleanroomMC",
-                  "role": "Owner"
-                }
-              ],
-              "links": {
-                "issues": "https://github.com/example/examplemod/issues"
-              },
-              "requires": {
-                "jei": "[4.16,)"
-              },
-              "optional": {
-                "jei": {
-                  "version": "[4.16,)",
-                  "side": "client"
-                }
-              },
-              "checkForTamper": true,
-              "mixins": [
-                "mixins.examplemod.json"
-              ],
-              "accessTransformers": [
-                "examplemod_at.cfg"
-              ],
-              "instance": [
-                "config/examplemod"
-              ],
-              "custom": {
-                "othermod:tab": {
-                  "icon": "minecraft:stone",
-                  "order": 2
-                }
-              }
-            }
-            """
-        );
+        assertThat(read(this.projectDir.resolve("build/libs/examplemod-1.0.0-mcp.jar"), "mod.json")).isEqualTo("""
+                                                                                                               {
+                                                                                                                 "schema": 1,
+                                                                                                                 "id": "examplemod",
+                                                                                                                 "version": "1.0.0",
+                                                                                                                 "name": "Example Mod",
+                                                                                                                 "summary": "Example Mod.",
+                                                                                                                 "license": "LGPL-3.0-only",
+                                                                                                                 "authors": [
+                                                                                                                   "CleanroomMC",
+                                                                                                                   {
+                                                                                                                     "name": "CleanroomMC",
+                                                                                                                     "role": "Owner"
+                                                                                                                   }
+                                                                                                                 ],
+                                                                                                                 "links": {
+                                                                                                                   "issues": "https://github.com/example/examplemod/issues"
+                                                                                                                 },
+                                                                                                                 "requires": {
+                                                                                                                   "jei": "[4.16,)"
+                                                                                                                 },
+                                                                                                                 "optional": {
+                                                                                                                   "jei": {
+                                                                                                                     "version": "[4.16,)",
+                                                                                                                     "side": "client"
+                                                                                                                   }
+                                                                                                                 },
+                                                                                                                 "checkForTamper": true,
+                                                                                                                 "mixins": [
+                                                                                                                   "mixins.examplemod.json"
+                                                                                                                 ],
+                                                                                                                 "accessTransformers": [
+                                                                                                                   "examplemod_at.cfg"
+                                                                                                                 ],
+                                                                                                                 "instance": [
+                                                                                                                   "config/examplemod"
+                                                                                                                 ],
+                                                                                                                 "custom": {
+                                                                                                                   "othermod:tab": {
+                                                                                                                     "icon": "minecraft:stone",
+                                                                                                                     "order": 2
+                                                                                                                   }
+                                                                                                                 }
+                                                                                                               }
+                                                                                                               """);
         PluginBuild.reused(run(true, "jar").getOutput());
     }
 
@@ -217,8 +206,8 @@ class ModDescriptorTest extends BaseFunctionalTest {
         buildScript("cleanroom.mod { id = 'Example'; requires 'jei', '4.16' }\n");
 
         assertThat(run(false, "processResources").getOutput())
-            .contains("$.id 'Example' must match")
-            .contains("$.requires.jei '4.16' must be '*' or a range");
+                .contains("$.id 'Example' must match")
+                .contains("$.requires.jei '4.16' must be '*' or a range");
     }
 
     @Test
@@ -237,25 +226,23 @@ class ModDescriptorTest extends BaseFunctionalTest {
     void theStratumBlockFailsInAUserdevProject() throws IOException {
         buildScript("cleanroom.stratum { id = 'examplepack' }\n");
 
-        assertThat(run(false, "help").getOutput()).contains(
-            "A userdev project is a mod, which declares its mod.json with cleanroom.mod { }"
-        );
+        assertThat(run(false,
+                        "help").getOutput()).contains("A userdev project is a mod, which declares its mod.json with "
+                        + "cleanroom.mod { }");
     }
 
     private void buildScript(String body) throws IOException {
-        this.project.build(
-            UserdevFixture.PREAMBLE +
-                """
-                version = providers.gradleProperty('modVersion').getOrElse('1.0.0')
-                base.archivesName = 'examplemod'
-                dependencies {
-                    implementation cleanroom.userdev('%s') {
-                        accessTransformers.from('src/main/resources/META-INF/examplemod_at.cfg')
-                    }
-                }
-                """.formatted(USERDEV) +
-                body
-        );
+        this.project.build(UserdevFixture.PREAMBLE
+                        + """
+                          version = providers.gradleProperty('modVersion').getOrElse('1.0.0')
+                          base.archivesName = 'examplemod'
+                          dependencies {
+                              implementation cleanroom.userdev('%s') {
+                                  accessTransformers.from('src/main/resources/META-INF/examplemod_at.cfg')
+                              }
+                          }
+                          """.formatted(USERDEV)
+                        + body);
         resource("META-INF/examplemod_at.cfg", "public net.minecraft.Block hardness\n");
     }
 

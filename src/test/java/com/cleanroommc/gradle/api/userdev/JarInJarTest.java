@@ -78,22 +78,16 @@ class JarInJarTest {
     }
 
     @ParameterizedTest
-    @CsvSource(
-        delimiter = '|',
-        value = {
-            "1.2         |            |     | [1.2,)",
-            "[1.2,2.0)   |            |     | [1.2,2.0)",
-            "            | 1.2        |     | [1.2]",
-            "            | [1.2,2.0)  |     | [1.2,2.0)",
-            "            |            | 1.2 | [1.2,)",
-            "]1.2,2.0[   |            |     | (1.2,2.0)",
-            "1.2.+       |            |     | [1.2,1.3)",
-        }
-    )
+    @CsvSource(delimiter = '|',
+            value = {
+                    "1.2         |            |     | [1.2,)", "[1.2,2.0)   |            |     | [1.2,2.0)",
+                    "            | 1.2        |     | [1.2]", "            | [1.2,2.0)  |     | [1.2,2.0)",
+                    "            |            | 1.2 | [1.2,)", "]1.2,2.0[   |            |     | (1.2,2.0)",
+                    "1.2.+       |            |     | [1.2,1.3)",
+            })
     void translatesGradleConstraints(String required, String strict, String preferred, String expected) {
-        var range = JarInJar.range(constraint(
-            required == null ? "" : required, strict == null ? "" : strict, preferred == null ? "" : preferred
-        ));
+        var range = JarInJar.range(constraint(required == null ? "" : required, strict == null ? "" : strict,
+                preferred == null ? "" : preferred));
         assertThat(range).isEqualTo(expected);
     }
 
@@ -127,36 +121,28 @@ class JarInJarTest {
 
     @Test
     void writesMetadataAsManifests() {
-        var text = JarInJar.manifestText(JarInJar.metadata(
-            "com.google.guava:failureaccess:1.0.2", "[1.0.1,)", List.of("com.google.guava:guava"), "8a6f"
-        ));
-        assertThat(text).isEqualTo(
-            "Manifest-Version: 1.0\r\nMaven-Artifact: com.google.guava:failureaccess:1.0.2\r\n" +
-                "Version-Range: [1.0.1,)\r\nRequired-By: com.google.guava:guava\r\nSHA-256: 8a6f\r\n\r\n"
-        );
+        var text = JarInJar.manifestText(JarInJar.metadata("com.google.guava:failureaccess:1.0.2", "[1.0.1,)",
+                List.of("com.google.guava:guava"), "8a6f"));
+        assertThat(text).isEqualTo("Manifest-Version: 1.0\r\nMaven-Artifact: com.google.guava:failureaccess:1.0.2\r\n"
+                        + "Version-Range: [1.0.1,)\r\nRequired-By: com.google.guava:guava\r\nSHA-256: 8a6f\r\n\r\n");
     }
 
     @Test
     void classifiesJarsByWhatTheyHold() throws IOException {
         var object = Map.of("a/A.class", calling("a/A", "java/lang/Object", "hashCode", "()I"));
         assertThat(scan("plain.jar", object, Map.of()).kind()).isEqualTo(JarInJar.Kind.LIBRARY);
-        assertThat(scan("lib.jar", modJson("{\"id\":\"lib\",\"kind\":\"library\"}"), Map.of()).kind()).isEqualTo(
-            JarInJar.Kind.CLEANROOM_LIBRARY
-        );
-        assertThat(scan("mod.jar", modJson("{\"id\":\"mod\"}"), Map.of()).kind()).isEqualTo(
-            JarInJar.Kind.CLEANROOM_MOD
-        );
-        assertThat(scan("forge.jar", Map.of("mcmod.info", new byte[0]), Map.of()).kind()).isEqualTo(
-            JarInJar.Kind.FORGE_MOD
-        );
-        assertThat(
-            scan("core.jar", modJson("{\"kind\":\"library\"}"), Map.of("FMLCorePlugin", "a.B")).kind()
-        ).isEqualTo(JarInJar.Kind.COREMOD);
+        assertThat(scan("lib.jar", modJson("{\"id\":\"lib\",\"kind\":\"library\"}"),
+                        Map.of()).kind()).isEqualTo(JarInJar.Kind.CLEANROOM_LIBRARY);
+        assertThat(scan("mod.jar", modJson("{\"id\":\"mod\"}"),
+                        Map.of()).kind()).isEqualTo(JarInJar.Kind.CLEANROOM_MOD);
+        assertThat(scan("forge.jar", Map.of("mcmod.info", new byte[0]),
+                        Map.of()).kind()).isEqualTo(JarInJar.Kind.FORGE_MOD);
+        assertThat(scan("core.jar", modJson("{\"kind\":\"library\"}"),
+                        Map.of("FMLCorePlugin", "a.B")).kind()).isEqualTo(JarInJar.Kind.COREMOD);
         assertThat(scan("agent.jar", Map.of(), Map.of("Premain-Class", "a.B")).agent()).isTrue();
 
-        var loader = Map.of(
-            "a/A.class", calling("a/A", "java/lang/ClassLoader", "getSystemClassLoader", "()Ljava/lang/ClassLoader;")
-        );
+        var loader = Map.of("a/A.class",
+                calling("a/A", "java/lang/ClassLoader", "getSystemClassLoader", "()Ljava/lang/ClassLoader;"));
         var scan = scan("loader.jar", loader, Map.of());
         assertThat(scan.systemLoader()).isTrue();
         assertThat(scan.leaf()).isFalse();
@@ -174,7 +160,7 @@ class JarInJarTest {
     }
 
     private JarInJar.Scan scan(String name, Map<String, byte[]> entries, Map<String, String> attributes)
-        throws IOException {
+            throws IOException {
         return JarInJar.scan(file(name, entries, attributes), null);
     }
 

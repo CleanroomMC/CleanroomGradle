@@ -15,7 +15,7 @@ import org.objectweb.asm.Opcodes;
 /**
  * The four Java visibility levels, as written in an MCP {@code access.txt}.
  */
-public enum AccessLevel {
+enum AccessLevel {
 
     PRIVATE,
     DEFAULT,
@@ -24,7 +24,7 @@ public enum AccessLevel {
 
     private static final int MASK = Opcodes.ACC_PUBLIC | Opcodes.ACC_PRIVATE | Opcodes.ACC_PROTECTED;
 
-    public static AccessLevel of(int access) {
+    static AccessLevel of(int access) {
         if ((access & Opcodes.ACC_PRIVATE) != 0) {
             return PRIVATE;
         }
@@ -34,7 +34,7 @@ public enum AccessLevel {
         return (access & Opcodes.ACC_PUBLIC) != 0 ? PUBLIC : DEFAULT;
     }
 
-    public int apply(int access) {
+    int apply(int access) {
         access &= ~MASK;
         return switch (this) {
             case PRIVATE -> access | Opcodes.ACC_PRIVATE;

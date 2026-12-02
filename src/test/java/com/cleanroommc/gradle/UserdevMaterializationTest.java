@@ -61,8 +61,8 @@ class UserdevMaterializationTest extends BaseFunctionalTest {
     private static Path file(Map<String, Path> resolved, String role) {
         var file = resolved.get(role);
         assertThat(file != null && Files.isRegularFile(file))
-            .as(() -> role + " was not resolved: " + resolved)
-            .isTrue();
+                .as(() -> role + " was not resolved: " + resolved)
+                .isTrue();
         return file;
     }
 
@@ -86,10 +86,10 @@ class UserdevMaterializationTest extends BaseFunctionalTest {
 
     private static Path loader(String output, String classpath) {
         return output.lines()
-            .filter(line -> line.startsWith(classpath + " -> ") && line.endsWith("/cleanroom-userdev.jar"))
-            .map(line -> Path.of(line.substring(classpath.length() + 4)))
-            .findFirst()
-            .orElseThrow(() -> new AssertionError("no loader on the " + classpath + " classpath:\n" + output));
+                .filter(line -> line.startsWith(classpath + " -> ") && line.endsWith("/cleanroom-userdev.jar"))
+                .map(line -> Path.of(line.substring(classpath.length() + 4)))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no loader on the " + classpath + " classpath:\n" + output));
     }
 
     @Test
@@ -100,16 +100,15 @@ class UserdevMaterializationTest extends BaseFunctionalTest {
         var output = resolve("1.0.0");
 
         assertThat(file(output, "CLASSES").getFileName()).hasToString("minecraft-patched.jar");
-        assertThat(entries(file(output, "CLASSES"))).isEqualTo(List.of(
-            "net/minecraft/Block.class", "net/minecraft/Patched.class"
-        ));
+        assertThat(entries(file(output, "CLASSES"))).isEqualTo(List.of("net/minecraft/Block.class",
+                "net/minecraft/Patched.class"));
         assertThat(entries(file(output, "LOADER"))).isEqualTo(List.of("com/cleanroommc/Loader.class"));
         assertThat(entries(file(output, "CLIENT_EXTRA"))).isEqualTo(List.of("assets/pack.mcmeta"));
         assertThat(entries(file(output, "SERVER_EXTRA"))).isEqualTo(List.of("assets/server.txt"));
         assertThat(read(file(output, "SOURCES"), "decompiler-classpath.txt")).contains("fixture-library-1.jar");
         assertThat(read(file(output, "SOURCES"), "net/minecraft/Block.java"))
-            .as("the artifact's own source patch")
-            .isEqualTo("class Block {\n    // patched by the artifact\n}\n");
+                .as("the artifact's own source patch")
+                .isEqualTo("class Block {\n    // patched by the artifact\n}\n");
     }
 
     /**
@@ -181,9 +180,8 @@ class UserdevMaterializationTest extends BaseFunctionalTest {
         writer.visitAnnotation("Lcom/cleanroommc/Internal;", false).visitEnd();
         writer.visitEnd();
         fixture.loaderClasses.put("com/cleanroommc/Hook.class", writer.toByteArray());
-        fixture.loaderSources.put(
-            "com/cleanroommc/Hook.java", "package com.cleanroommc;\n\n@Internal\nclass Hook { }\n"
-        );
+        fixture.loaderSources.put("com/cleanroommc/Hook.java",
+                "package com.cleanroommc;\n\n@Internal\nclass Hook { }\n");
         UserdevFixture.seed(this.projectDir, "1.6.0", fixture);
         buildScript("1.6.0", "");
 
@@ -195,8 +193,8 @@ class UserdevMaterializationTest extends BaseFunctionalTest {
         var resolved = resolvedFiles(output);
         assertThat(entries(file(resolved, "LOADER"))).as("a request without a visibility").isEqualTo(full);
         assertThat(entries(file(resolved, "SOURCES")))
-            .contains("com/cleanroommc/Loader.java")
-            .doesNotContain("com/cleanroommc/Hook.java");
+                .contains("com/cleanroommc/Loader.java")
+                .doesNotContain("com/cleanroommc/Hook.java");
     }
 
     private Map<String, Path> resolve(String version, String... extra) {
@@ -204,68 +202,64 @@ class UserdevMaterializationTest extends BaseFunctionalTest {
     }
 
     private GradleRunner runner(String version, String... extra) {
-        var arguments = new ArrayList<>(List.of(
-            "resolveUserdev", "-Pcg.repos.enableLocal=true",
-            "-Dmaven.repo.local=" + this.projectDir.resolve("local-maven")
-        ));
+        var arguments = new ArrayList<>(List.of("resolveUserdev", "-Pcg.repos.enableLocal=true",
+                "-Dmaven.repo.local=" + this.projectDir.resolve("local-maven")));
         arguments.addAll(List.of(extra));
         return this.project.runner(arguments.toArray(String[]::new));
     }
 
     private void buildScript(String version, String userdevBody) throws IOException {
-        this.project.build(
-            UserdevFixture.PREAMBLE +
-                """
-                import org.gradle.api.attributes.Category
-                import org.gradle.api.attributes.DocsType
-                import com.cleanroommc.gradle.api.userdev.UserdevAttributes
+        this.project.build(UserdevFixture.PREAMBLE
+                        + """
+                          import org.gradle.api.attributes.Category
+                          import org.gradle.api.attributes.DocsType
+                          import com.cleanroommc.gradle.api.userdev.UserdevAttributes
 
-                dependencies {
-                    implementation cleanroom.userdev('%1$s') {
-                        %2$s
-                    }
-                }
+                          dependencies {
+                              implementation cleanroom.userdev('%1$s') {
+                                  %2$s
+                              }
+                          }
 
-                def probe = { String name, String role, Closure extra ->
-                    def configuration = configurations.create('probe' + name)
-                    configuration.canBeConsumed = false
-                    configuration.canBeResolved = true
-                    configuration.attributes {
-                        extra(it)
-                    }
-                    def dependency = dependencies.create('com.cleanroommc:cleanroom-userdev:%1$s')
-                    dependency.attributes {
-                        it.attribute(UserdevAttributes.STAGE, 'materialized')
-                        it.attribute(UserdevAttributes.ROLE, role)
-                    }
-                    dependencies.add(configuration.name, dependency)
-                    return configuration
-                }
-                def probes = [
-                    CLASSES: probe('Classes', 'classes') { },
-                    SOURCES: probe('Sources', 'sources') {
-                        it.attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.DOCUMENTATION))
-                        it.attribute(DocsType.DOCS_TYPE_ATTRIBUTE, objects.named(DocsType, DocsType.SOURCES))
-                    },
-                    CLIENT_EXTRA: probe('ClientExtra', 'client-extra') { },
-                    SERVER_EXTRA: probe('ServerExtra', 'server-extra') { },
-                ]
-                tasks.register('resolveClasspaths') {
-                    def compile = configurations.compileClasspath.incoming.files
-                    def runtime = configurations.runtimeClasspath.incoming.files
-                    doLast {
-                        compile.each { println 'COMPILE -> ' + it }
-                        runtime.each { println 'RUNTIME -> ' + it }
-                    }
-                }
-                tasks.register('resolveUserdev') {
-                    def resolved = probes.collectEntries { name, configuration -> [name, configuration.incoming.files] }
-                    doLast {
-                        resolved.each { name, files -> files.each { println 'USERDEV ' + name + ' -> ' + it } }
-                    }
-                }
-                """.formatted(version, userdevBody)
-        );
+                          def probe = { String name, String role, Closure extra ->
+                              def configuration = configurations.create('probe' + name)
+                              configuration.canBeConsumed = false
+                              configuration.canBeResolved = true
+                              configuration.attributes {
+                                  extra(it)
+                              }
+                              def dependency = dependencies.create('com.cleanroommc:cleanroom-userdev:%1$s')
+                              dependency.attributes {
+                                  it.attribute(UserdevAttributes.STAGE, 'materialized')
+                                  it.attribute(UserdevAttributes.ROLE, role)
+                              }
+                              dependencies.add(configuration.name, dependency)
+                              return configuration
+                          }
+                          def probes = [
+                              CLASSES: probe('Classes', 'classes') { },
+                              SOURCES: probe('Sources', 'sources') {
+                                  it.attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.DOCUMENTATION))
+                                  it.attribute(DocsType.DOCS_TYPE_ATTRIBUTE, objects.named(DocsType, DocsType.SOURCES))
+                              },
+                              CLIENT_EXTRA: probe('ClientExtra', 'client-extra') { },
+                              SERVER_EXTRA: probe('ServerExtra', 'server-extra') { },
+                          ]
+                          tasks.register('resolveClasspaths') {
+                              def compile = configurations.compileClasspath.incoming.files
+                              def runtime = configurations.runtimeClasspath.incoming.files
+                              doLast {
+                                  compile.each { println 'COMPILE -> ' + it }
+                                  runtime.each { println 'RUNTIME -> ' + it }
+                              }
+                          }
+                          tasks.register('resolveUserdev') {
+                              def resolved = probes.collectEntries { name, configuration -> [name, configuration.incoming.files] }
+                              doLast {
+                                  resolved.each { name, files -> files.each { println 'USERDEV ' + name + ' -> ' + it } }
+                              }
+                          }
+                          """.formatted(version, userdevBody));
     }
 
 }

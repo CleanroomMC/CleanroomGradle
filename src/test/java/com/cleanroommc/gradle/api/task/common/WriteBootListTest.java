@@ -47,10 +47,9 @@ class WriteBootListTest {
 
         task().write();
 
-        assertThat(Files.readAllLines(directory.resolve("out").resolve(WriteBootList.PATH))).containsExactly(
-            "library a-1.0.jar", "library b-1.0.jar", "package boot", "class game/Single", "class game/Single$Inner",
-            "resource log4j2.xml"
-        );
+        assertThat(Files.readAllLines(directory.resolve("out")
+                        .resolve(WriteBootList.PATH))).containsExactly("library a-1.0.jar", "library b-1.0.jar",
+                "package boot", "class game/Single", "class game/Single$Inner", "resource log4j2.xml");
     }
 
     @Test

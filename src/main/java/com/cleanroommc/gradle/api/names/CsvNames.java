@@ -12,11 +12,15 @@ package com.cleanroommc.gradle.api.names;
 
 import com.cleanroommc.gradle.api.util.IO;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.zip.ZipEntry;
@@ -25,11 +29,10 @@ import java.util.zip.ZipEntry;
  * The SRG -> name lookups from a legacy MCP names zip ({@code fields.csv}, {@code methods.csv}, {@code params.csv}).
  * Columns are {@code searge, name, side, desc}. The {@code desc} of methods/fields becomes the member's javadoc.
  */
-public record CsvNames(
-    Map<String, String> fields,
-    Map<String, String> methods,
-    Map<String, String> params,
-    Map<String, String> docs) {
+public record CsvNames(Map<String, String> fields,
+        Map<String, String> methods,
+        Map<String, String> params,
+        Map<String, String> docs) {
 
     public static final String FIELDS_FILE = "fields.csv";
     public static final String METHODS_FILE = "methods.csv";
@@ -46,13 +49,13 @@ public record CsvNames(
         try (var zip = IO.zipIn(zipFile)) {
             ZipEntry entry;
             while ((entry = zip.getNextEntry()) != null) {
-                String name = entry.getName();
+                var name = entry.getName();
                 if (name.endsWith(FIELDS_FILE)) {
-                    readRecords(zip, fields, docs);
+                    read(zip, fields, docs);
                 } else if (name.endsWith(METHODS_FILE)) {
-                    readRecords(zip, methods, docs);
+                    read(zip, methods, docs);
                 } else if (name.endsWith(PARAMS_FILE)) {
-                    readRecords(zip, params, docs);
+                    read(zip, params, docs);
                 }
             }
         } catch (IOException e) {
@@ -61,16 +64,22 @@ public record CsvNames(
         return new CsvNames(fields, methods, params, docs);
     }
 
+    public static void read(Path file, Map<String, String> names, Map<String, String> docs) {
+        try (var in = Files.newInputStream(file)) {
+            read(in, names, docs);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to read MCP mapping csv: " + file, e);
+        }
+    }
+
     /**
-     * Reads {@code searge, name, side, desc} records into {@code names} (searge -> name) and {@code docs}
-     * (searge -> desc). The first three columns are comma-free identifiers,
-     * the {@code desc} is the rest and may be CSV-quoted with embedded commas.
+     * Reads {@code searge, name, side, desc} (or {@code param, name, side}) records into {@code names}
+     * and optionally {@code docs}.
      */
-    private static void readRecords(InputStream in, Map<String, String> names, Map<String, String> docs)
-        throws IOException {
-        var reader = IO.reader(in, StandardCharsets.UTF_8);
+    public static void read(InputStream in, Map<String, String> names, Map<String, String> docs) throws IOException {
+        var reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
         var line = reader.readLine(); // header
-        boolean hasDesc = line != null && line.contains("desc");
+        var hasDesc = docs != null && line != null && line.contains("desc");
         while ((line = reader.readLine()) != null) {
             if (line.isBlank()) {
                 continue;
@@ -80,11 +89,8 @@ public record CsvNames(
                 continue;
             }
             var searge = parts[0].trim();
-            if (searge.isEmpty()) {
-                continue;
-            }
             var mapped = parts[1].trim();
-            if (mapped.isEmpty()) {
+            if (searge.isEmpty() || mapped.isEmpty()) {
                 continue;
             }
             names.put(searge, mapped);

@@ -46,33 +46,36 @@ public abstract class DeobfExtension {
         var objects = project.getObjects();
 
         var dependencies = project.getDependencies();
-        dependencies.getArtifactTypes()
-            .matching(type -> type.getName().equals(ArtifactTypeDefinition.JAR_TYPE))
-            .configureEach(type -> type.getAttributes().attribute(DeobfAttributes.DEOBFUSCATED, DeobfAttributes.NONE));
+        dependencies.getArtifactTypes().configureEach(type -> {
+            if (type.getName().equals(ArtifactTypeDefinition.JAR_TYPE)) {
+                type.getAttributes().attribute(DeobfAttributes.DEOBFUSCATED, DeobfAttributes.NONE);
+            }
+        });
         dependencies.getExtensions()
-            .create(
-                "deobf", DeobfHandler.class, dependencies, project.getConfigurations(), objects,
-                project.files().builtBy(getMappings(), getSrgLibraries(), getRenamerClasspath())
-            );
+                .create("deobf", DeobfHandler.class, dependencies, project.getConfigurations(), objects,
+                        project.files().builtBy(getMappings(), getSrgLibraries(), getRenamerClasspath()));
 
         // The renamer tool classpath is owned by the renamer plugin. Reading it off a never-executed
         // RenameJar keeps the transform on the exact artifact every other remap task uses.
-        var renamerTask = Tasks.register(
-            project, "deobfRenamerClasspath", RenameJar.class,
-            project.getExtensions().getByType(RenamerExtension.class)
-        );
+        var renamerTask = Tasks.register(project, "deobfRenamerClasspath", RenameJar.class,
+                project.getExtensions().getByType(RenamerExtension.class));
         // Realized through a plain callable so the transform neither runs nor depends on that task.
         getRenamerClasspath().convention((Callable<Object>) () -> renamerTask.get().getClasspath().getFiles());
 
         Tasks.register(project, "prepareDeobf").configure(task -> {
             task.setGroup("cleanroom");
-            task.setDescription("Builds the mappings and SRG libraries needed to resolve deobf dependencies during IDE sync.");
+            task.setDescription("Builds the mappings and SRG libraries needed to resolve deobf dependencies during "
+                            + "IDE sync.");
             task.dependsOn(getMappings(), getSrgLibraries(), getRenamerClasspath());
         });
 
         dependencies.registerTransform(DeobfuscateJar.class, spec -> {
-            spec.getFrom().attribute(DeobfAttributes.DEOBFUSCATED, DeobfAttributes.NONE).attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
-            spec.getTo().attribute(DeobfAttributes.DEOBFUSCATED, DeobfAttributes.MCP).attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
+            spec.getFrom()
+                    .attribute(DeobfAttributes.DEOBFUSCATED, DeobfAttributes.NONE)
+                    .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
+            spec.getTo()
+                    .attribute(DeobfAttributes.DEOBFUSCATED, DeobfAttributes.MCP)
+                    .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
 
             var parameters = spec.getParameters();
             parameters.getMappings().from(getMappings());
@@ -101,7 +104,7 @@ public abstract class DeobfExtension {
             return;
         }
         var compileClasspath = project.getConfigurations()
-            .findByName(mainSourceSet.getCompileClasspathConfigurationName());
+                .findByName(mainSourceSet.getCompileClasspathConfigurationName());
         if (compileClasspath == null) {
             return;
         }
@@ -111,15 +114,14 @@ public abstract class DeobfExtension {
             for (var dependency : compileClasspath.getAllDependencies()) {
                 if (handler.isDeobfuscated(dependency)) {
                     var described = dependency instanceof ExternalModuleDependency module
-                        ? module.getGroup() + ":" + module.getName()
-                        : "files";
-                    var message = "deobf(" + described + ") cannot be declared on the '" + compileClasspath.getName() +
-                        "' hierarchy in loader mode, because remapping it needs the " +
-                        "SRG-named Cleanroom jar that is built from this project's own compile classpath.";
-                    throw CleanroomProblems.throwing(
-                        problems, new InvalidUserDataException(message), CleanroomProblems.DEOBF_ON_COMPILE_CLASSPATH,
-                        message, "Declare it on a runtime or test configuration instead, or switch to userdev mode."
-                    );
+                            ? module.getGroup() + ":" + module.getName()
+                            : "files";
+                    var message = "deobf(" + described + ") cannot be declared on the '" + compileClasspath.getName()
+                            + "' hierarchy in loader mode, because remapping it needs the "
+                            + "SRG-named Cleanroom jar that is built from this project's own compile classpath.";
+                    throw CleanroomProblems.throwing(problems, new InvalidUserDataException(message),
+                            CleanroomProblems.DEOBF_ON_COMPILE_CLASSPATH, message,
+                            "Declare it on a runtime or test configuration instead, or switch to userdev mode.");
                 }
             }
         });
@@ -134,20 +136,22 @@ public abstract class DeobfExtension {
     public abstract Property<Boolean> getJarInJar();
 
     public void useUserdev(Configuration userdev) {
-        getUserdevInputs().from(
-            userdev.getIncoming()
-                .artifactView(view -> view.getAttributes()
-                    .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, DeobfAttributes.USERDEV_INPUTS_TYPE))
-                .getFiles()
-        );
+        getUserdevInputs().from(userdev.getIncoming()
+                        .artifactView(view -> view.getAttributes()
+                                .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE,
+                                        DeobfAttributes.USERDEV_INPUTS_TYPE))
+                        .getFiles());
     }
 
     public void wireTransformOrdering(Project project) {
         var ordering = project.getDependencyFactory()
-            .create(project.files().builtBy(getMappings(), getSrgLibraries(), getRenamerClasspath()));
+                .create(project.files().builtBy(getMappings(), getSrgLibraries(), getRenamerClasspath()));
         // Added from withDependencies rather than in reaction to each addition
         project.getConfigurations().configureEach(configuration -> configuration.withDependencies(dependencies -> {
-            var deobfDeclared = dependencies.stream().anyMatch(dependency -> dependency instanceof ExternalModuleDependency module && DeobfAttributes.MCP.equals(module.getAttributes().getAttribute(DeobfAttributes.DEOBFUSCATED)));
+            var deobfDeclared = dependencies.stream()
+                    .anyMatch(dependency -> dependency instanceof ExternalModuleDependency module
+                            && DeobfAttributes.MCP.equals(module.getAttributes()
+                                            .getAttribute(DeobfAttributes.DEOBFUSCATED)));
             if (deobfDeclared && !dependencies.contains(ordering)) {
                 dependencies.add(ordering);
             }

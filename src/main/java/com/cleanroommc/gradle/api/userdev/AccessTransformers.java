@@ -52,12 +52,9 @@ import javax.tools.ToolProvider;
 public final class AccessTransformers {
 
     private static final List<String> ACCESS = List.of("private", "default", "protected", "public");
-    private static final Set<String> PRIMITIVES = Set.of(
-        "boolean", "byte", "char", "short", "int", "long", "float", "double"
-    );
-    private static final Pattern KEYWORD = Pattern.compile(
-        "\\b(public|protected|private|static|final|abstract|synchronized|native|transient|volatile|strictfp|default)\\b"
-    );
+    private static final Set<String> PRIMITIVES = Set.of("boolean", "byte", "char", "short", "int", "long", "float",
+            "double");
+    private static final Pattern KEYWORD = Pattern.compile("\\b(public|protected|private|static|final|abstract|synchronized|native|transient|volatile|strictfp|default)\\b");
 
     private AccessTransformers() { }
 
@@ -85,8 +82,8 @@ public final class AccessTransformers {
                 continue;
             }
             var mapped = descriptor == -1
-                ? owner.remapField(name)
-                : owner.remapMethod(name, member.substring(descriptor)) + member.substring(descriptor);
+                    ? owner.remapField(name)
+                    : owner.remapMethod(name, member.substring(descriptor)) + member.substring(descriptor);
             var at = code.lastIndexOf(member);
             lines[i] = line.substring(0, at) + mapped + line.substring(at + member.length());
         }
@@ -104,8 +101,8 @@ public final class AccessTransformers {
         Map<String, List<Rule>> files = new LinkedHashMap<>();
         for (var rule : parse(text)) {
             var outer = rule.owner().contains("$")
-                ? rule.owner().substring(0, rule.owner().indexOf('$'))
-                : rule.owner();
+                    ? rule.owner().substring(0, rule.owner().indexOf('$'))
+                    : rule.owner();
             files.computeIfAbsent(outer.replace('.', '/') + ".java", _ -> new ArrayList<>()).add(rule);
         }
         for (var entry : files.entrySet()) {
@@ -277,25 +274,25 @@ public final class AccessTransformers {
                     continue;
                 }
                 for (var member : type.getMembers()) {
-                    if (rule.descriptor() == null &&
-                        member instanceof VariableTree field &&
-                        (rule.member().equals("*") || field.getName().contentEquals(rule.member())) &&
-                        !implicit(field.getModifiers())) {
+                    if (rule.descriptor() == null
+                            && member instanceof VariableTree field
+                            && (rule.member().equals("*") || field.getName().contentEquals(rule.member()))
+                            && !implicit(field.getModifiers())) {
                         change(field, field.getModifiers(), rule);
-                    } else if (rule.descriptor() != null &&
-                        member instanceof MethodTree method &&
-                        (rule.member().equals("*") ||
-                            method.getName().contentEquals(rule.member()) &&
-                                matches(method, rule.descriptor(), type, inner, variables))) {
+                    } else if (rule.descriptor() != null
+                            && member instanceof MethodTree method
+                            && (rule.member().equals("*")
+                                    || method.getName().contentEquals(rule.member())
+                                            && matches(method, rule.descriptor(), type, inner, variables))) {
                         change(method, method.getModifiers(), rule);
                     }
                 }
             }
             for (var member : type.getMembers()) {
                 if (member instanceof ClassTree nested) {
-                    var isInner = nested.getKind() == Tree.Kind.CLASS &&
-                        type.getKind() != Tree.Kind.INTERFACE &&
-                        !nested.getModifiers().getFlags().contains(Modifier.STATIC);
+                    var isInner = nested.getKind() == Tree.Kind.CLASS
+                            && type.getKind() != Tree.Kind.INTERFACE
+                            && !nested.getModifiers().getFlags().contains(Modifier.STATIC);
                     visit(nested, name + "$" + nested.getSimpleName(), isInner, isInner ? variables : Set.of());
                 }
             }
@@ -308,8 +305,8 @@ public final class AccessTransformers {
                 var change = entry.getValue();
                 var flags = modifiers.getFlags();
                 var current = flags.contains(Modifier.PUBLIC)
-                    ? 3
-                    : flags.contains(Modifier.PROTECTED) ? 2 : flags.contains(Modifier.PRIVATE) ? 0 : 1;
+                        ? 3
+                        : flags.contains(Modifier.PROTECTED) ? 2 : flags.contains(Modifier.PRIVATE) ? 0 : 1;
                 var keywords = keywords(modifiers);
                 var start = afterModifiers(change.declaration, modifiers);
                 var first = keywords.isEmpty() ? start : keywords.values().iterator().next();
@@ -347,8 +344,8 @@ public final class AccessTransformers {
             return !modifiers.getFlags().isEmpty() && this.positions.getStartPosition(this.unit, modifiers) == -1;
         }
 
-        private boolean matches(
-            MethodTree method, String descriptor, ClassTree owner, boolean inner, Set<String> typeVariables) {
+        private boolean matches(MethodTree method, String descriptor, ClassTree owner, boolean inner,
+                Set<String> typeVariables) {
             var parameters = descriptorParameters(descriptor);
             if (method.getName().contentEquals("<init>")) {
                 // Constructors of enums and inner classes take leading parameters the source does not declare
@@ -416,8 +413,8 @@ public final class AccessTransformers {
         }
 
         private int endOfSpaces(int position) {
-            while (position < this.source.length() &&
-                (this.source.charAt(position) == ' ' || this.source.charAt(position) == '\t')) {
+            while (position < this.source.length()
+                    && (this.source.charAt(position) == ' ' || this.source.charAt(position) == '\t')) {
                 position++;
             }
             return position;

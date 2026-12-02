@@ -13,8 +13,7 @@ package com.cleanroommc.gradle.api.task.names;
 import com.cleanroommc.gradle.api.names.CsvNames;
 import com.cleanroommc.gradle.api.names.JarStructure;
 import com.cleanroommc.gradle.api.names.TinyV2;
-
-import org.apache.commons.io.FileUtils;
+import com.cleanroommc.gradle.api.util.IO;
 
 import org.gradle.api.DefaultTask;
 import org.gradle.api.InvalidUserDataException;
@@ -68,18 +67,16 @@ public abstract class ImportMcpNames extends DefaultTask {
     @TaskAction
     public void importNames() {
         if (!getNamesDirectoryConfigured().getOrElse(false)) {
-            throw new InvalidUserDataException(
-                "cleanroom.namesDirectory must be set before running importMcpNames " +
-                    "(it determines where mappings.tiny is written)."
-            );
+            throw new InvalidUserDataException("cleanroom.namesDirectory must be set before running importMcpNames "
+                            + "(it determines where mappings.tiny is written).");
         }
 
         var namesZip = getMcpNames()
-            .getFiles()
-            .stream()
-            .filter(f -> f.getName().endsWith(".zip"))
-            .findFirst()
-            .orElseThrow(() -> new IllegalStateException("No MCP names zip found: " + getMcpNames().getFiles()));
+                .getFiles()
+                .stream()
+                .filter(f -> f.getName().endsWith(".zip"))
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("No MCP names zip found: " + getMcpNames().getFiles()));
 
         var structure = JarStructure.scan(getSrgJar().getAsFile().get());
         var names = CsvNames.fromZip(namesZip);
@@ -88,8 +85,7 @@ public abstract class ImportMcpNames extends DefaultTask {
 
         var output = getTinyFile().getAsFile().get();
         try {
-            FileUtils.createParentDirectories(output);
-            FileUtils.write(output, tiny, StandardCharsets.UTF_8);
+            IO.writeString(output.toPath(), tiny);
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to write Tiny2 mappings " + output, e);
         }
@@ -102,15 +98,14 @@ public abstract class ImportMcpNames extends DefaultTask {
     private Map<String, List<TinyV2.Constructor>> readConstructors() {
         var byClass = new HashMap<String, List<TinyV2.Constructor>>();
         try {
-            for (var line : Files.readAllLines(
-                getConstructorsFile().getAsFile().get().toPath(), StandardCharsets.UTF_8
-            )) {
+            for (var line : Files.readAllLines(getConstructorsFile().getAsFile().get().toPath(),
+                    StandardCharsets.UTF_8)) {
                 var parts = line.trim().split("\\s+");
                 if (parts.length < 3) {
                     continue;
                 }
                 byClass.computeIfAbsent(parts[1], k -> new ArrayList<>())
-                    .add(new TinyV2.Constructor("i" + parts[0], parts[2]));
+                        .add(new TinyV2.Constructor("i" + parts[0], parts[2]));
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to read constructors.txt", e);

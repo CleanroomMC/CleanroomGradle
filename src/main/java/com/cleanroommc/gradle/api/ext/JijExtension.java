@@ -53,9 +53,8 @@ public abstract class JijExtension {
     public Dependency file(Object path, String coordinates) {
         var parts = coordinates.split(":", -1);
         if (parts.length < 3 || parts.length > 4) {
-            throw new InvalidUserDataException(
-                "cleanroom.jij.file(" + path + ", '" + coordinates + "') needs group:name:version[:classifier]."
-            );
+            throw new InvalidUserDataException("cleanroom.jij.file(" + path + ", '" + coordinates
+                            + "') needs group:name:version[:classifier].");
         }
         var file = this.project.file(path);
         getFileIdentities().put(file.getAbsolutePath(), coordinates);

@@ -76,7 +76,7 @@ public abstract class ModSpec extends StratumSpec {
             case "side" -> string(getSide());
             case "network" -> this.network;
             case "checkForTamper" ->
-                getCheckForTamper().isPresent() ? new JsonPrimitive(getCheckForTamper().get()) : null;
+                    getCheckForTamper().isPresent() ? new JsonPrimitive(getCheckForTamper().get()) : null;
             case "mixins" -> strings(getMixins());
             case "accessTransformers" -> strings(getAccessTransformers());
             case "primer" -> this.primer == null ? null : this.primer.toJson();

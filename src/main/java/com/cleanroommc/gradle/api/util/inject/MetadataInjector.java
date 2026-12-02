@@ -71,13 +71,10 @@ public final class MetadataInjector {
         this.exceptions = exceptions;
     }
 
-    public static InjectResult inject(
-        Path input, Path output, Path accessFile, Path constructorsFile, Path exceptionsFile
-    ) throws IOException {
-        return new MetadataInjector(
-            AccessMap.load(accessFile), ConstructorMap.load(constructorsFile),
-            ExceptionMap.load(exceptionsFile)
-        ).run(input, output);
+    public static InjectResult inject(Path input, Path output, Path accessFile, Path constructorsFile,
+            Path exceptionsFile) throws IOException {
+        return new MetadataInjector(AccessMap.load(accessFile), ConstructorMap.load(constructorsFile),
+                ExceptionMap.load(exceptionsFile)).run(input, output);
     }
 
     private static List<Entry> readEntries(Path input) throws IOException {
@@ -131,9 +128,8 @@ public final class MetadataInjector {
         }
         for (var index = 0; index < parameters.length; index++) {
             if (!renamed[slots[index]]) {
-                method.localVariables.add(new LocalVariableNode(
-                    parameters[index], types[index].getDescriptor(), null, start, end, slots[index]
-                ));
+                method.localVariables.add(new LocalVariableNode(parameters[index], types[index].getDescriptor(), null,
+                        start, end, slots[index]));
             }
         }
         method.localVariables.sort(Comparator.comparingInt(local -> local.index));
@@ -143,19 +139,31 @@ public final class MetadataInjector {
         var entries = readEntries(input);
         var transformed = this.transform(entries);
 
-        var files = entries.stream().filter(entry -> !entry.directory()).toList();
-        var processed = (int) files.stream().filter(Entry::transformable).count();
-        var hasAbstractParameters = files.stream().anyMatch(entry -> entry.name().equals(ABSTRACT_PARAMETERS));
+        var processed = 0;
+        var totalFiles = 0;
+        var hasAbstractParameters = false;
+        for (var entry : entries) {
+            if (entry.directory()) {
+                continue;
+            }
+            totalFiles++;
+            if (entry.transformable()) {
+                processed++;
+            } else if (entry.name().equals(ABSTRACT_PARAMETERS)) {
+                hasAbstractParameters = true;
+            }
+        }
+        var writeAbstractParameters = !this.abstractParameters.isEmpty() && !hasAbstractParameters;
         IO.writeZip(output, out -> {
             for (var index = 0; index < entries.size(); index++) {
                 var entry = entries.get(index);
                 IO.writeEntry(out, entry.name(), entry.directory() ? new byte[0] : transformed[index]);
             }
-            if (!this.abstractParameters.isEmpty() && !hasAbstractParameters) {
+            if (writeAbstractParameters) {
                 IO.writeEntry(out, ABSTRACT_PARAMETERS, this.renderAbstractParameters());
             }
         });
-        return new InjectResult(processed, files.size() - processed, this.abstractParameters.size());
+        return new InjectResult(processed, totalFiles - processed, this.abstractParameters.size());
     }
 
     private byte[][] transform(List<Entry> entries) {
@@ -183,10 +191,14 @@ public final class MetadataInjector {
 
     private byte[] renderAbstractParameters() {
         var builder = new StringBuilder();
-        this.abstractParameters.forEach((key, parameters) -> builder.append(key)
-            .append(' ')
-            .append(String.join(" ", parameters))
-            .append('\n'));
+        this.abstractParameters
+                .entrySet()
+                .stream()
+                .sorted(Map.Entry.comparingByKey())
+                .forEach(entry -> builder.append(entry.getKey())
+                        .append(' ')
+                        .append(String.join(" ", entry.getValue()))
+                        .append('\n'));
         return builder.toString().getBytes(StandardCharsets.UTF_8);
     }
 
@@ -281,16 +293,16 @@ public final class MetadataInjector {
         }
 
         @Override
-        public void visit(
-            int version, int access, String name, String signature, String superName, String[] interfaces) {
+        public void visit(int version, int access, String name, String signature, String superName,
+                String[] interfaces) {
             this.className = name;
             this.classExceptions = this.injector.exceptions.get(name);
             super.visit(version, access, name, signature, superName, interfaces);
         }
 
         @Override
-        public MethodVisitor visitMethod(
-            int access, String name, String descriptor, String signature, String[] exceptions) {
+        public MethodVisitor visitMethod(int access, String name, String descriptor, String signature,
+                String[] exceptions) {
             if ("<clinit>".equals(name)) {
                 return super.visitMethod(access, name, descriptor, signature, exceptions);
             }
@@ -350,9 +362,8 @@ public final class MetadataInjector {
             if ((method.access & ABSTRACT_OR_NATIVE) != 0) {
                 var first = instance ? 1 : 0;
                 if (count > first) {
-                    this.injector.recordAbstractParameters(
-                        this.className, name, descriptor, List.of(Arrays.copyOfRange(parameters, first, count))
-                    );
+                    this.injector.recordAbstractParameters(this.className, name, descriptor,
+                            List.of(Arrays.copyOfRange(parameters, first, count)));
                 }
                 return;
             }
@@ -366,9 +377,10 @@ public final class MetadataInjector {
             }
             if ("<init>".equals(name)) {
                 // Only constructors that take something beyond `this` are worth an id of their own.
-                return "p_i" +
-                    this.injector.constructorId(this.className, descriptor, parameterCount > 1, this.allowGeneration) +
-                    "_";
+                return "p_i"
+                        + this.injector.constructorId(this.className, descriptor, parameterCount > 1,
+                                this.allowGeneration)
+                        + "_";
             }
             return "p_" + name + "_";
         }
@@ -420,8 +432,8 @@ public final class MetadataInjector {
         }
 
         @Override
-        public void visit(
-            int version, int access, String name, String signature, String superName, String[] interfaces) {
+        public void visit(int version, int access, String name, String signature, String superName,
+                String[] interfaces) {
             this.changes = this.access.get(name);
             var level = this.changes == null ? null : this.changes.forClass();
             super.visit(version, apply(access, level), name, signature, superName, interfaces);
@@ -434,8 +446,8 @@ public final class MetadataInjector {
         }
 
         @Override
-        public MethodVisitor visitMethod(
-            int access, String name, String descriptor, String signature, String[] exceptions) {
+        public MethodVisitor visitMethod(int access, String name, String descriptor, String signature,
+                String[] exceptions) {
             var level = this.changes == null ? null : this.changes.forMethod(name, descriptor);
             return super.visitMethod(apply(access, level), name, descriptor, signature, exceptions);
         }
@@ -461,8 +473,8 @@ public final class MetadataInjector {
         }
 
         @Override
-        public void visit(
-            int version, int access, String name, String signature, String superName, String[] interfaces) {
+        public void visit(int version, int access, String name, String signature, String superName,
+                String[] interfaces) {
             this.className = name;
             this.isStatic = (access & Opcodes.ACC_STATIC) != 0;
             super.visit(version, access, name, signature, superName, interfaces);
@@ -485,8 +497,8 @@ public final class MetadataInjector {
         }
 
         @Override
-        public MethodVisitor visitMethod(
-            int access, String name, String descriptor, String signature, String[] exceptions) {
+        public MethodVisitor visitMethod(int access, String name, String descriptor, String signature,
+                String[] exceptions) {
             if ("<init>".equals(name)) {
                 this.hasConstructor = true;
             }
@@ -496,10 +508,8 @@ public final class MetadataInjector {
         @Override
         public void visitEnd() {
             if (!this.hasConstructor && !this.isStatic && this.outerDescriptor != null && this.outerField != null) {
-                var method = this.visitMethod(
-                    Opcodes.ACC_PRIVATE | Opcodes.ACC_SYNTHETIC, "<init>", "(" + this.outerDescriptor + ")V", null,
-                    null
-                );
+                var method = this.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_SYNTHETIC, "<init>",
+                        "(" + this.outerDescriptor + ")V", null, null);
                 method.visitVarInsn(Opcodes.ALOAD, 0);
                 method.visitVarInsn(Opcodes.ALOAD, 1);
                 method.visitFieldInsn(Opcodes.PUTFIELD, this.className, this.outerField, this.outerDescriptor);
@@ -550,15 +560,15 @@ public final class MetadataInjector {
                 return;
             }
             for (var method : this.node.methods) {
-                if ("<init>".equals(method.name) && beginsWith(Type.getArgumentTypes(method.desc), synthetic)) {
-                    method.visibleParameterAnnotations = trim(
-                        method.visibleParameterAnnotations, Type.getArgumentTypes(method.desc).length,
-                        synthetic.length
-                    );
-                    method.invisibleParameterAnnotations = trim(
-                        method.invisibleParameterAnnotations, Type.getArgumentTypes(method.desc).length,
-                        synthetic.length
-                    );
+                if (!"<init>".equals(method.name)) {
+                    continue;
+                }
+                var argumentTypes = Type.getArgumentTypes(method.desc);
+                if (beginsWith(argumentTypes, synthetic)) {
+                    method.visibleParameterAnnotations = trim(method.visibleParameterAnnotations, argumentTypes.length,
+                            synthetic.length);
+                    method.invisibleParameterAnnotations = trim(method.invisibleParameterAnnotations,
+                            argumentTypes.length, synthetic.length);
                     if (method.visibleParameterAnnotations != null) {
                         method.visibleAnnotableParameterCount = method.visibleParameterAnnotations.length;
                     }
@@ -581,9 +591,9 @@ public final class MetadataInjector {
                     break;
                 }
             }
-            if (self == null ||
-                self.innerName == null ||
-                (self.access & (Opcodes.ACC_STATIC | Opcodes.ACC_INTERFACE)) != 0) {
+            if (self == null
+                    || self.innerName == null
+                    || (self.access & (Opcodes.ACC_STATIC | Opcodes.ACC_INTERFACE)) != 0) {
                 return null;
             }
             return new Type[] { Type.getObjectType(self.outerName) };
@@ -619,11 +629,9 @@ public final class MetadataInjector {
                 if (method.localVariables == null || method.localVariables.isEmpty()) {
                     continue;
                 }
-                method.localVariables.sort(
-                    Comparator
-                        .comparingInt((LocalVariableNode local) -> local.index)
-                        .thenComparingInt(local -> method.instructions.indexOf(local.start))
-                );
+                method.localVariables.sort(Comparator
+                                .comparingInt((LocalVariableNode local) -> local.index)
+                                .thenComparingInt(local -> method.instructions.indexOf(local.start)));
                 int[] occurrences = null;
                 for (var local : method.localVariables) {
                     if (local.name.isEmpty() || local.name.charAt(0) != PLACEHOLDER) {

@@ -99,10 +99,8 @@ public abstract class StripHiddenFromUserdev implements TransformAction<StripHid
         }
         List<Path> packages = new ArrayList<>();
         try (var fileManager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
-            var task = (JavacTask) compiler.getTask(
-                null, fileManager, _ -> { }, List.of("-proc:none"), null,
-                fileManager.getJavaFileObjectsFromPaths(marked)
-            );
+            var task = (JavacTask) compiler.getTask(null, fileManager, _ -> { }, List.of("-proc:none"), null,
+                    fileManager.getJavaFileObjectsFromPaths(marked));
             var positions = Trees.instance(task).getSourcePositions();
             for (var unit : task.parse()) {
                 var file = Path.of(unit.getSourceFile().toUri());
@@ -113,9 +111,9 @@ public abstract class StripHiddenFromUserdev implements TransformAction<StripHid
                     continue;
                 }
                 if (unit.getTypeDecls()
-                    .stream()
-                    .allMatch(type -> type instanceof ClassTree declared &&
-                        hidden(declared.getModifiers().getAnnotations(), annotation))) {
+                        .stream()
+                        .allMatch(type -> type instanceof ClassTree declared
+                                && hidden(declared.getModifiers().getAnnotations(), annotation))) {
                     Files.delete(file);
                     continue;
                 }
@@ -141,9 +139,9 @@ public abstract class StripHiddenFromUserdev implements TransformAction<StripHid
                         if (!hidden(modifiers.getAnnotations(), annotation)) {
                             return false;
                         }
-                        ranges.add(
-                            new long[] { positions.getStartPosition(unit, tree), positions.getEndPosition(unit, tree) }
-                        );
+                        ranges.add(new long[] {
+                                        positions.getStartPosition(unit, tree), positions.getEndPosition(unit, tree)
+                                });
                         return true;
                     }
 
@@ -152,9 +150,9 @@ public abstract class StripHiddenFromUserdev implements TransformAction<StripHid
                     continue;
                 }
                 var text = new StringBuilder(unit.getSourceFile().getCharContent(true));
-                ranges.sort(
-                    Comparator.comparingLong((long[] range) -> range[0]).thenComparingLong(range -> range[1]).reversed()
-                );
+                ranges.sort(Comparator.comparingLong((long[] range) -> range[0])
+                                .thenComparingLong(range -> range[1])
+                                .reversed());
                 var removedFrom = Long.MAX_VALUE;
                 for (var range : ranges) {
                     // Every declarator of a field shares its modifiers, so the widest range covers the rest
@@ -165,9 +163,9 @@ public abstract class StripHiddenFromUserdev implements TransformAction<StripHid
                     var end = (int) range[1];
                     var before = text.substring(0, (int) range[0]).stripTrailing();
                     var javadoc = before.lastIndexOf("/**");
-                    if (before.endsWith("*/") &&
-                        javadoc != -1 &&
-                        before.indexOf("*/", javadoc) == before.length() - 2) {
+                    if (before.endsWith("*/")
+                            && javadoc != -1
+                            && before.indexOf("*/", javadoc) == before.length() - 2) {
                         before = before.substring(0, javadoc).stripTrailing();
                     }
                     text.delete(before.length(), end);
@@ -211,12 +209,10 @@ public abstract class StripHiddenFromUserdev implements TransformAction<StripHid
                     }
                     continue;
                 }
-                var removed = node.fields.removeIf(field -> hidden(
-                    field.visibleAnnotations, field.invisibleAnnotations, annotation
-                ));
-                removed |= node.methods.removeIf(method -> hidden(
-                    method.visibleAnnotations, method.invisibleAnnotations, annotation
-                ));
+                var removed = node.fields.removeIf(field -> hidden(field.visibleAnnotations, field.invisibleAnnotations,
+                        annotation));
+                removed |= node.methods.removeIf(method -> hidden(method.visibleAnnotations,
+                        method.invisibleAnnotations, annotation));
                 if (removed) {
                     var writer = new ClassWriter(0);
                     node.accept(writer);

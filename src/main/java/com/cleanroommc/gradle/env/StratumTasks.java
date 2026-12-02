@@ -16,14 +16,12 @@ import com.cleanroommc.gradle.api.task.common.CheckJar;
 import com.cleanroommc.gradle.api.task.common.WriteModDescriptor;
 import com.cleanroommc.gradle.api.userdev.UserdevAttributes;
 import com.cleanroommc.gradle.api.util.CleanroomProblems;
+import com.cleanroommc.gradle.api.util.Configurations;
 import com.cleanroommc.gradle.api.util.ModJar;
-import com.cleanroommc.gradle.api.util.lazy.ProjectCoordinates;
+import com.cleanroommc.gradle.api.util.ProjectCoordinates;
 
 import org.gradle.api.InvalidUserDataException;
 import org.gradle.api.Project;
-import org.gradle.api.attributes.Category;
-import org.gradle.api.attributes.LibraryElements;
-import org.gradle.api.attributes.Usage;
 import org.gradle.api.plugins.BasePlugin;
 import org.gradle.api.plugins.BasePluginExtension;
 import org.gradle.api.problems.Problems;
@@ -40,12 +38,16 @@ public final class StratumTasks {
 
     public final TaskProvider<Jar> jar;
 
-    public StratumTasks(
-        Project project, CleanroomExtension cleanroom, ProjectCoordinates coordinates, Problems problems) {
+    public StratumTasks(Project project, CleanroomExtension cleanroom, ProjectCoordinates coordinates,
+            Problems problems) {
         // Its compile tasks would have nothing to build, and its runtimeElements would clash with stratumElements
         project.getPluginManager().withPlugin("java", _ -> {
-            var message = "Project '" + project.getPath() + "' is a stratum, which holds no code, and applies the java plugin.";
-            throw CleanroomProblems.throwing(problems, new InvalidUserDataException(message), CleanroomProblems.STRATUM_PROJECT, message, "Remove the java plugin. Code belongs in a mod, which is a userdev project declared with cleanroom.mod { }.");
+            var message = "Project '" + project.getPath()
+                    + "' is a stratum, which holds no code, and applies the java plugin.";
+            throw CleanroomProblems.throwing(problems, new InvalidUserDataException(message),
+                    CleanroomProblems.STRATUM_PROJECT, message,
+                    "Remove the java plugin. Code belongs in a mod, which is a userdev project declared with "
+                            + "cleanroom.mod { }.");
         });
         project.getPluginManager().apply(BasePlugin.class);
 
@@ -61,19 +63,15 @@ public final class StratumTasks {
             task.setDescription("Assembles the stratum jar from src/main/resources.");
             task.from(resources);
             task.getInputs().property("cleanroomVersion", version);
-            task.filesMatching(
-                ModJar.STRATUM_FILE, details -> details.filter(line -> line.replace("${version}", version.get()))
-            );
+            task.filesMatching(ModJar.STRATUM_FILE,
+                    details -> details.filter(line -> line.replace("${version}", version.get())));
             task.doLast("checkStratumJar", check);
         });
         project.getTasks().named(BasePlugin.ASSEMBLE_TASK_NAME).configure(task -> task.dependsOn(this.jar));
 
-        var objects = project.getObjects();
         project.getConfigurations().consumable("stratumElements", configuration -> {
             configuration.attributes(attributes -> {
-                attributes.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.class, Usage.JAVA_RUNTIME));
-                attributes.attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.class, Category.LIBRARY));
-                attributes.attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.class, LibraryElements.JAR));
+                Configurations.javaRuntimeJar(project.getObjects(), attributes);
                 attributes.attribute(UserdevAttributes.STRATA, true);
             });
             configuration.getOutgoing().artifact(this.jar);
@@ -91,9 +89,9 @@ public final class StratumTasks {
                 task.getOutput().set(project.getLayout().getBuildDirectory().dir("cleanroom/descriptor"));
             });
             // Without an id the block only selects the mode, and the resources hold stratum.json
-            this.jar.configure(task -> task.from(
-                (Callable<Object>) () -> spec.getId().isPresent() ? write : List.of()
-            ));
+            this.jar.configure(task -> task.from((Callable<Object>) () -> spec.getId().isPresent()
+                            ? write
+                            : List.of()));
         });
     }
 

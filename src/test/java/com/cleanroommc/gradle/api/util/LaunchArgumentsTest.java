@@ -33,20 +33,18 @@ class LaunchArgumentsTest {
     void legacyTemplateIsSplitAndSubstituted() {
         var meta = new VersionJson().minecraftArguments("--username ${auth_player_name}  --tweakClass");
 
-        assertThat(
-            new LaunchArguments(meta, Map.of("auth_player_name", "Steve"), LINUX, warning -> { }).gameArguments()
-        ).containsExactly("--username", "Steve", "--tweakClass");
+        assertThat(new LaunchArguments(meta, Map.of("auth_player_name", "Steve"), LINUX,
+                        warning -> { }).gameArguments()).containsExactly("--username", "Steve", "--tweakClass");
     }
 
     @Test
     void rulesKeepTheLastMatchAndFeaturesVeto() {
         var meta = new VersionJson()
-            .gameArgument(Argument.of("--windows").rule(Rule.allow().os("windows")).rule(Rule.disallow().os("osx")))
-            .gameArgument(Argument.of("--demo").rule(Rule.allow().feature("is_demo_user", true)));
+                .gameArgument(Argument.of("--windows").rule(Rule.allow().os("windows")).rule(Rule.disallow().os("osx")))
+                .gameArgument(Argument.of("--demo").rule(Rule.allow().feature("is_demo_user", true)));
 
-        assertThat(new LaunchArguments(meta, Map.of(), WINDOWS, warning -> { }).gameArguments()).containsExactly(
-            "--windows"
-        );
+        assertThat(new LaunchArguments(meta, Map.of(), WINDOWS,
+                        warning -> { }).gameArguments()).containsExactly("--windows");
         assertThat(new LaunchArguments(meta, Map.of(), LINUX, warning -> { }).gameArguments()).isEmpty();
     }
 
@@ -54,19 +52,15 @@ class LaunchArgumentsTest {
     void jvmArgumentsDropWhatTheRunSuppliesItself() {
         var meta = new VersionJson();
         for (var value : new String[] {
-            "-Djava.library.path=${natives_directory}",
-            "-cp",
-            "${classpath}",
-            "--class-path",
-            "-Dminecraft.launcher.brand=${launcher_name}",
-            "-Xmx2G"
+                "-Djava.library.path=${natives_directory}", "-cp", "${classpath}", "--class-path",
+                "-Dminecraft.launcher.brand=${launcher_name}", "-Xmx2G"
         }) {
             meta.jvmArgument(Argument.of(value));
         }
 
-        assertThat(
-            new LaunchArguments(meta, Map.of("launcher_name", "cleanroom"), LINUX, warning -> { }).jvmArguments()
-        ).containsExactly("-Dminecraft.launcher.brand=cleanroom", "-Xmx2G");
+        assertThat(new LaunchArguments(meta, Map.of("launcher_name", "cleanroom"), LINUX,
+                        warning -> { }).jvmArguments()).containsExactly("-Dminecraft.launcher.brand=cleanroom",
+                "-Xmx2G");
     }
 
     @Test
@@ -74,9 +68,8 @@ class LaunchArgumentsTest {
         var meta = new VersionJson().gameArgument(Argument.of("--a=${missing}", "--b=${missing}"));
         var warnings = new ArrayList<String>();
 
-        assertThat(new LaunchArguments(meta, Map.of(), LINUX, warnings::add).gameArguments()).containsExactly(
-            "--a=", "--b="
-        );
+        assertThat(new LaunchArguments(meta, Map.of(), LINUX, warnings::add).gameArguments()).containsExactly("--a=",
+                "--b=");
         assertThat(warnings).singleElement().asString().contains("${missing}");
     }
 

@@ -62,26 +62,27 @@ public abstract class CleanroomExtension {
         final var providers = project.getProviders();
 
         this.caches
-            .getDirectory()
-            .fileValue(new File(project.getGradle().getGradleUserHomeDir(), "caches/" + Meta.CG_FOLDER));
+                .getDirectory()
+                .fileValue(new File(project.getGradle().getGradleUserHomeDir(), "caches/" + Meta.CG_FOLDER));
         this.caches
-            .getVersionDirectory()
-            .convention(this.caches.getDirectory().dir("versions/" + Meta.ONE_TRUE_MINECRAFT_VERSION));
+                .getVersionDirectory()
+                .convention(this.caches.getDirectory().dir("versions/" + Meta.ONE_TRUE_MINECRAFT_VERSION));
         this.caches.getLocalDirectory().convention(project.getLayout().getBuildDirectory().dir(Meta.CG_FOLDER));
 
         this.caches
-            .getDiscardIntermediates()
-            .convention(this.getMode().map(mode -> mode != ProjectMode.LOADER).orElse(true));
+                .getDiscardIntermediates()
+                .convention(this.getMode().map(mode -> mode != ProjectMode.LOADER).orElse(true));
 
         var versionMetaCacheFile = this.caches.getVersionDirectory().file("meta.json");
         var offline = project.getGradle().getStartParameter().isOffline();
-        this.minecraft.getVersionMeta().convention(
-            this.minecraft.getVersionMetaUrl().flatMap(url -> providers.of(VersionMetaValueSource.class, spec -> {
-                spec.getParameters().getCacheFile().set(versionMetaCacheFile);
-                spec.getParameters().getVersionMetaUrl().set(url);
-                spec.getParameters().getOffline().set(offline);
-            })).orElse(providers.of(BundledVersionMetaValueSource.class, _ -> { }))
-        );
+        this.minecraft.getVersionMeta().convention(this.minecraft
+                        .getVersionMetaUrl()
+                        .flatMap(url -> providers.of(VersionMetaValueSource.class, spec -> {
+                            spec.getParameters().getCacheFile().set(versionMetaCacheFile);
+                            spec.getParameters().getVersionMetaUrl().set(url);
+                            spec.getParameters().getOffline().set(offline);
+                        }))
+                        .orElse(providers.of(BundledVersionMetaValueSource.class, _ -> { })));
 
         this.patches.getDevelopInitial().convention(false);
         this.patches.getPatchDev().all(env -> env.registerTasks(project, this.caches.getLocalDirectory()));
@@ -94,17 +95,15 @@ public abstract class CleanroomExtension {
     }
 
     private static InvalidUserDataException removedUserdevContract() {
-        return new InvalidUserDataException(
-            "The old cleanroom.userdev block was removed. Declare " +
-                "dependencies { implementation cleanroom.userdev('version') { accessTransformers.from(...) } } instead."
-        );
+        return new InvalidUserDataException("The old cleanroom.userdev block was removed. Declare "
+                        + "dependencies { implementation cleanroom.userdev('version') { accessTransformers.from(...) "
+                        + "} } instead.");
     }
 
     private static InvalidUserDataException strataAreProjects() {
-        return new InvalidUserDataException(
-            "A userdev project is a mod, which declares its mod.json with cleanroom.mod { }. A stratum holds no code, " +
-                "so it is a project of its own that uses cleanroom.stratum { } and no java plugin."
-        );
+        return new InvalidUserDataException("A userdev project is a mod, which declares its mod.json with "
+                        + "cleanroom.mod { }. A stratum holds no code, "
+                        + "so it is a project of its own that uses cleanroom.stratum { } and no java plugin.");
     }
 
     public Provider<ProjectMode> getMode() {
@@ -224,10 +223,8 @@ public abstract class CleanroomExtension {
     public void mod(Action<? super ModSpec> action) {
         onModeSelected(selected -> {
             if (selected != ProjectMode.USERDEV) {
-                throw new InvalidUserDataException(
-                    "cleanroom.mod { } declares a mod, which needs a userdev project. Declare " +
-                        "dependencies { implementation cleanroom.userdev('version') }."
-                );
+                throw new InvalidUserDataException("cleanroom.mod { } declares a mod, which needs a userdev project. "
+                                + "Declare " + "dependencies { implementation cleanroom.userdev('version') }.");
             }
         });
         if (this.descriptor == null) {
@@ -290,10 +287,8 @@ public abstract class CleanroomExtension {
             if (current == ProjectMode.STRATUM && selected == ProjectMode.USERDEV) {
                 throw strataAreProjects();
             }
-            throw new InvalidUserDataException(
-                "Cleanroom environment '" + current.name().toLowerCase(Locale.ROOT) +
-                    "' is already registered. A project can register only one Cleanroom environment."
-            );
+            throw new InvalidUserDataException("Cleanroom environment '" + current.name().toLowerCase(Locale.ROOT)
+                            + "' is already registered. A project can register only one Cleanroom environment.");
         }
         this.mode.set(selected);
         var pending = List.copyOf(this.modeActions);

@@ -60,34 +60,28 @@ class ModJarTest {
 
     @Test
     void twoModImplementorsFail() throws IOException {
-        var jar = jar(
-            "mod.json", MOD_JSON, "example/A.class", type("example/A", 0, "java/lang/Object", MOD), "example/B.class",
-            type("example/B", 0, "java/lang/Object", MOD)
-        );
+        var jar = jar("mod.json", MOD_JSON, "example/A.class", type("example/A", 0, "java/lang/Object", MOD),
+                "example/B.class", type("example/B", 0, "java/lang/Object", MOD));
 
-        assertThat(labels(ModJar.read(jar).checkMod())).containsExactly(
-            "examplemod.jar holds more than one Mod: example.A, example.B"
-        );
+        assertThat(labels(ModJar.read(jar)
+                        .checkMod())).containsExactly("examplemod.jar holds more than one Mod: example.A, example.B");
     }
 
     @Test
     void oneClassImplementingModAndClientModFails() throws IOException {
-        var jar = jar(
-            "mod.json", MOD_JSON, "example/Both.class", type("example/Both", 0, "java/lang/Object", MOD, CLIENT_MOD)
-        );
+        var jar = jar("mod.json", MOD_JSON, "example/Both.class",
+                type("example/Both", 0, "java/lang/Object", MOD, CLIENT_MOD));
 
-        assertThat(labels(ModJar.read(jar).checkMod())).containsExactly(
-            "example.Both in examplemod.jar implements more than one of Mod, ClientMod, ServerMod and Primer"
-        );
+        assertThat(labels(ModJar.read(jar)
+                        .checkMod())).containsExactly("example.Both in examplemod.jar implements more than one of "
+                        + "Mod, ClientMod, ServerMod and Primer");
     }
 
     @Test
     void anAbstractBaseWithOneConcreteSubclassPasses() throws IOException {
-        var jar = jar(
-            "mod.json", MOD_JSON, "example/Base.class",
-            type("example/Base", Opcodes.ACC_ABSTRACT, "java/lang/Object", MOD), "example/Impl.class",
-            type("example/Impl", 0, "example/Base")
-        );
+        var jar = jar("mod.json", MOD_JSON, "example/Base.class",
+                type("example/Base", Opcodes.ACC_ABSTRACT, "java/lang/Object", MOD), "example/Impl.class",
+                type("example/Impl", 0, "example/Base"));
 
         assertThat(ModJar.read(jar).checkMod()).isEmpty();
     }
@@ -96,9 +90,9 @@ class ModJarTest {
     void anEntrypointWithoutModJsonFails() throws IOException {
         var jar = jar("example/A.class", type("example/A", 0, "java/lang/Object", MOD));
 
-        assertThat(labels(ModJar.read(jar).checkMod())).containsExactly(
-            "examplemod.jar holds a Mod, ClientMod, ServerMod or Primer and no mod.json"
-        );
+        assertThat(labels(ModJar.read(jar)
+                        .checkMod())).containsExactly("examplemod.jar holds a Mod, ClientMod, ServerMod or Primer "
+                        + "and no mod.json");
     }
 
     @Test
@@ -114,30 +108,24 @@ class ModJarTest {
     @Test
     void everyOtherModProblemIsReported() throws IOException {
         var manifest = "Manifest-Version: 1.0\nModType: CRL\nFMLAT: examplemod_at.cfg\nMixinConfigs: a.json b.json\n\n";
-        var jar = jar(
-            "META-INF/MANIFEST.MF", manifest, "mod.json",
-            "{\"id\": \"examplemod\", \"version\": \"${mod_version}\", \"primer\": {}}", "stratum.json", "{}"
-        );
+        var jar = jar("META-INF/MANIFEST.MF", manifest, "mod.json",
+                "{\"id\": \"examplemod\", \"version\": \"${mod_version}\", \"primer\": {}}", "stratum.json", "{}");
 
         var findings = ModJar.read(jar).checkMod();
 
-        assertThat(labels(findings)).containsExactly(
-            "examplemod.jar holds both mod.json and stratum.json",
-            "ModType in examplemod.jar is ignored beside mod.json",
-            "FMLAT in examplemod.jar is ignored beside mod.json",
-            "MixinConfigs in examplemod.jar is ignored beside mod.json",
-            "mod.json in examplemod.jar: $.version '${mod_version}' still holds a placeholder the build should have expanded",
-            "mod.json in examplemod.jar sets primer, and the jar holds no Primer"
-        );
+        assertThat(labels(findings)).containsExactly("examplemod.jar holds both mod.json and stratum.json",
+                "ModType in examplemod.jar is ignored beside mod.json",
+                "FMLAT in examplemod.jar is ignored beside mod.json",
+                "MixinConfigs in examplemod.jar is ignored beside mod.json",
+                "mod.json in examplemod.jar: $.version '${mod_version}' still holds a placeholder the build should "
+                        + "have expanded",
+                "mod.json in examplemod.jar sets primer, and the jar holds no Primer");
         var fmlat = findings.get(2);
         assertThat(fmlat.id()).isEqualTo(CleanroomProblems.IGNORED_MANIFEST_ATTRIBUTE);
-        assertThat(fmlat.details()).isEqualTo(
-            "Cleanroom reads a Cleanroom mod's access transformers from mod.json and ignores FMLAT, so " +
-                "examplemod_at.cfg never applies."
-        );
-        assertThat(fmlat.solution()).isEqualTo(
-            "Remove FMLAT from jar.manifest and add \"accessTransformers\": [\"examplemod_at.cfg\"] to mod.json."
-        );
+        assertThat(fmlat.details()).isEqualTo("Cleanroom reads a Cleanroom mod's access transformers from mod.json "
+                        + "and ignores FMLAT, so " + "examplemod_at.cfg never applies.");
+        assertThat(fmlat.solution()).isEqualTo("Remove FMLAT from jar.manifest and add \"accessTransformers\": "
+                        + "[\"examplemod_at.cfg\"] to mod.json.");
         assertThat(findings.get(3).solution()).contains("\"mixins\": [\"a.json\", \"b.json\"]");
     }
 
@@ -145,120 +133,107 @@ class ModJarTest {
     void anUnspecifiedVersionFails() throws IOException {
         var jar = jar("mod.json", "{\"id\": \"examplemod\", \"version\": \"unspecified\"}");
 
-        assertThat(labels(ModJar.read(jar).checkMod())).containsExactly(
-            "mod.json in examplemod.jar: $.version is 'unspecified'"
-        );
+        assertThat(labels(ModJar.read(jar)
+                        .checkMod())).containsExactly("mod.json in examplemod.jar: $.version is 'unspecified'");
     }
 
     @Test
     void aPrimerSatisfiesThePrimerMember() throws IOException {
-        var jar = jar(
-            "mod.json", "{\"id\": \"examplemod\", \"version\": \"1.0\", \"primer\": {}}", "example/Boot.class",
-            type("example/Boot", 0, "java/lang/Object", PRIMER)
-        );
+        var jar = jar("mod.json", "{\"id\": \"examplemod\", \"version\": \"1.0\", \"primer\": {}}",
+                "example/Boot.class", type("example/Boot", 0, "java/lang/Object", PRIMER));
 
         assertThat(ModJar.read(jar).checkMod()).isEmpty();
     }
 
     @Test
     void accessTransformersComeFromModJsonBesideIt() throws IOException {
-        var jar = jar(
-            "META-INF/MANIFEST.MF", "Manifest-Version: 1.0\nFMLAT: ignored_at.cfg\n\n", "mod.json",
-            "{\"id\": \"examplemod\", \"version\": \"1.0\", \"accessTransformers\": [\"examplemod_at.cfg\"]}"
-        );
+        var jar = jar("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\nFMLAT: ignored_at.cfg\n\n", "mod.json",
+                "{\"id\": \"examplemod\", \"version\": \"1.0\", \"accessTransformers\": [\"examplemod_at.cfg\"]}");
 
         assertThat(ModJar.read(jar).accessTransformers()).containsExactly("examplemod_at.cfg");
     }
 
     @Test
     void descriptorValuesAreCheckedAsBedrockChecksThem() throws IOException {
-        var jar = jar(
-            "mod.json",
-            """
-            {
-                "id": "Example",
-                "version": "1.0",
-                "side": "client",
-                "network": {"server": "required"},
-                "requires": {"jei": "4.16", "hei": {"version": "[4.20,)"}},
-                "custom": {"tab": {}},
-                "primer": {"stage": "early", "coremods": {"before": ["x"]}}
-            }
-            """
-        );
+        var jar = jar("mod.json",
+                """
+                {
+                    "id": "Example",
+                    "version": "1.0",
+                    "side": "client",
+                    "network": {"server": "required"},
+                    "requires": {"jei": "4.16", "hei": {"version": "[4.20,)"}},
+                    "custom": {"tab": {}},
+                    "primer": {"stage": "early", "coremods": {"before": ["x"]}}
+                }
+                """);
 
-        assertThat(labels(ModJar.read(jar).checkMod())).containsExactly(
-            "mod.json in examplemod.jar: $.id 'Example' must match [a-z][a-z0-9_]{1,63}",
-            "mod.json in examplemod.jar: $.requires.jei '4.16' must be '*' or a range",
-            "mod.json in examplemod.jar: $.network requires the mod on the server, where 'side' keeps it from loading",
-            "mod.json in examplemod.jar: $.custom.tab must be namespaced",
-            "mod.json in examplemod.jar: $.primer.stage can't be set beside 'coremods', which puts the primer in the " +
-                "legacy stage",
-            "mod.json in examplemod.jar sets primer, and the jar holds no Primer"
-        );
+        assertThat(labels(ModJar.read(jar)
+                        .checkMod())).containsExactly("mod.json in examplemod.jar: $.id 'Example' must match "
+                        + "[a-z][a-z0-9_]{1,63}",
+                "mod.json in examplemod.jar: $.requires.jei '4.16' must be '*' or a range",
+                "mod.json in examplemod.jar: $.network requires the mod on the server, where 'side' keeps it from "
+                        + "loading",
+                "mod.json in examplemod.jar: $.custom.tab must be namespaced",
+                "mod.json in examplemod.jar: $.primer.stage can't be set beside 'coremods', which puts the primer in "
+                        + "the " + "legacy stage",
+                "mod.json in examplemod.jar sets primer, and the jar holds no Primer");
     }
 
     @Test
     void descriptorTypesChoicesAndInstancePathsAreChecked() throws IOException {
-        var jar = jar(
-            "mod.json",
-            """
-            {
-                "id": "examplemod",
-                "version": "1.0",
-                "name": 5,
-                "side": "Client",
-                "requires": {"jei": {"order": "first"}},
-                "authors": [{"role": "Art"}, 3],
-                "kind": "plugin",
-                "checkForTamper": "yes",
-                "mixins": "mixins.examplemod.json",
-                "instance": ["config/examplemod", "../escape"],
-                "priority": "10"
-            }
-            """
-        );
+        var jar = jar("mod.json",
+                """
+                {
+                    "id": "examplemod",
+                    "version": "1.0",
+                    "name": 5,
+                    "side": "Client",
+                    "requires": {"jei": {"order": "first"}},
+                    "authors": [{"role": "Art"}, 3],
+                    "kind": "plugin",
+                    "checkForTamper": "yes",
+                    "mixins": "mixins.examplemod.json",
+                    "instance": ["config/examplemod", "../escape"],
+                    "priority": "10"
+                }
+                """);
 
-        assertThat(labels(ModJar.read(jar).checkMod())).containsExactly(
-            "mod.json in examplemod.jar: $.name must be a string",
-            "mod.json in examplemod.jar: $.requires.jei.order 'first' must be one of [after, before, none]",
-            "mod.json in examplemod.jar: $.side 'Client' must be one of [both, client, server]",
-            "mod.json in examplemod.jar: $.authors[0].name is required",
-            "mod.json in examplemod.jar: $.authors[1] must be a name or an object with a name",
-            "mod.json in examplemod.jar: $.kind 'plugin' must be one of [mod, library, api]",
-            "mod.json in examplemod.jar: $.checkForTamper must be true or false",
-            "mod.json in examplemod.jar: $.mixins must be a list of strings",
-            "mod.json in examplemod.jar: $.instance '../escape' must be a path inside the game directory, written with '/'",
-            "mod.json in examplemod.jar: $.priority must be a number"
-        );
+        assertThat(labels(ModJar.read(jar)
+                        .checkMod())).containsExactly("mod.json in examplemod.jar: $.name must be a string",
+                "mod.json in examplemod.jar: $.requires.jei.order 'first' must be one of [after, before, none]",
+                "mod.json in examplemod.jar: $.side 'Client' must be one of [both, client, server]",
+                "mod.json in examplemod.jar: $.authors[0].name is required",
+                "mod.json in examplemod.jar: $.authors[1] must be a name or an object with a name",
+                "mod.json in examplemod.jar: $.kind 'plugin' must be one of [mod, library, api]",
+                "mod.json in examplemod.jar: $.checkForTamper must be true or false",
+                "mod.json in examplemod.jar: $.mixins must be a list of strings",
+                "mod.json in examplemod.jar: $.instance '../escape' must be a path inside the game directory, "
+                        + "written with '/'",
+                "mod.json in examplemod.jar: $.priority must be a number");
 
-        var stratum = jar(
-            "stratum.json", "{\"id\": \"examplepack\", \"version\": \"1.0\", \"instance\": [\"config\"]}"
-        );
-        assertThat(labels(ModJar.read(stratum).checkStratum())).containsExactly(
-            "stratum.json in examplemod.jar: $.instance is not allowed in a stratum, which holds no code"
-        );
+        var stratum = jar("stratum.json",
+                "{\"id\": \"examplepack\", \"version\": \"1.0\", \"instance\": [\"config\"]}");
+        assertThat(labels(ModJar.read(stratum)
+                        .checkStratum())).containsExactly("stratum.json in examplemod.jar: $.instance is not allowed "
+                        + "in a stratum, which holds no code");
     }
 
     @Test
     void aStratumHoldsOnlyItsDescriptorDataAndAssets() throws IOException {
-        var valid = jar(
-            "stratum.json", "{\"id\": \"examplepack\", \"version\": \"1.0\"}", "data/examplepack/x.json", "{}"
-        );
+        var valid = jar("stratum.json", "{\"id\": \"examplepack\", \"version\": \"1.0\"}", "data/examplepack/x.json",
+                "{}");
         assertThat(ModJar.read(valid).checkStratum()).isEmpty();
 
-        var invalid = jar(
-            "mod.json", MOD_JSON, "example/A.class", type("example/A", 0, "java/lang/Object"),
-            "assets/examplepack/x.png", ""
-        );
-        assertThat(labels(ModJar.read(invalid).checkStratum())).containsExactly(
-            "examplemod.jar holds no stratum.json", "examplemod.jar holds mod.json", "examplemod.jar holds 1 class"
-        );
+        var invalid = jar("mod.json", MOD_JSON, "example/A.class", type("example/A", 0, "java/lang/Object"),
+                "assets/examplepack/x.png", "");
+        assertThat(labels(ModJar.read(invalid).checkStratum())).containsExactly("examplemod.jar holds no stratum.json",
+                "examplemod.jar holds mod.json", "examplemod.jar holds 1 class");
 
         var modOnly = jar("stratum.json", "{\"id\": \"examplepack\", \"version\": \"1.0\", \"mixins\": []}");
-        assertThat(labels(ModJar.read(modOnly).checkStratum())).containsExactly(
-            "stratum.json in examplemod.jar: $.mixins is not allowed in a stratum, which holds no code"
-        );
+        assertThat(labels(ModJar.read(modOnly)
+                        .checkStratum())).containsExactly("stratum.json in examplemod.jar: $.mixins is not allowed "
+                        + "in a stratum, which holds no code");
     }
 
     private Path jar(Map<String, Object> entries) throws IOException {
@@ -267,11 +242,9 @@ class ModJarTest {
             for (var entry : entries.entrySet()) {
                 output.putNextEntry(new ZipEntry(entry.getKey()));
                 if (entry.getValue() != null) {
-                    output.write(
-                        entry.getValue() instanceof byte[] bytes
-                            ? bytes
-                            : entry.getValue().toString().getBytes(StandardCharsets.UTF_8)
-                    );
+                    output.write(entry.getValue() instanceof byte[] bytes
+                                    ? bytes
+                                    : entry.getValue().toString().getBytes(StandardCharsets.UTF_8));
                 }
             }
         }

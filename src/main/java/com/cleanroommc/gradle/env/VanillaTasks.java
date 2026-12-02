@@ -19,11 +19,12 @@ import com.cleanroommc.gradle.api.task.Tasks;
 import com.cleanroommc.gradle.api.task.common.Decompile;
 import com.cleanroommc.gradle.api.task.mc.DownloadAssets;
 import com.cleanroommc.gradle.api.task.mc.RunMinecraft;
+import com.cleanroommc.gradle.api.util.Configurations;
 import com.cleanroommc.gradle.api.util.Environment;
 import com.cleanroommc.gradle.api.util.IO;
-import com.cleanroommc.gradle.api.util.Objects;
+import com.cleanroommc.gradle.api.util.Providers;
+import com.cleanroommc.gradle.api.util.Strings;
 import com.cleanroommc.gradle.api.util.dist.ResolvedLibraries;
-import com.cleanroommc.gradle.api.util.lazy.Providers;
 import com.cleanroommc.launcherutils.LauncherNames;
 import com.cleanroommc.launcherutils.MojangEndpoints;
 import com.cleanroommc.launcherutils.rule.RuleContext;
@@ -33,7 +34,6 @@ import com.cleanroommc.launcherutils.version.VersionJson;
 import com.cleanroommc.platformutils.Platform;
 
 import de.undercouch.gradle.tasks.download.Download;
-import org.apache.commons.lang3.StringUtils;
 
 import org.gradle.api.NamedDomainObjectProvider;
 import org.gradle.api.Project;
@@ -61,12 +61,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 public final class VanillaTasks {
 
     public static final String LWJGL2_GROUP = "org.lwjgl.lwjgl";
 
     private static final String GROUP_NAME = "vanilla";
+    private static final Pattern NATIVES_PATTERN = Pattern.compile("^(?<group>.*)/(.*?)/(?<version>.*)/((?<name>.*?)-(\\k<version>)-)(?<classifier>.*).jar$");
 
     /**
      * Always {@link Meta#ONE_TRUE_MINECRAFT_VERSION} for the unsuffixed vanilla tasks.
@@ -97,8 +99,8 @@ public final class VanillaTasks {
         this(project, caches, minecraft, primarySpec(project, caches, minecraft));
     }
 
-    public VanillaTasks(
-        Project project, CachesExtension caches, MinecraftExtension minecraft, VanillaEnvironment environment) {
+    public VanillaTasks(Project project, CachesExtension caches, MinecraftExtension minecraft,
+            VanillaEnvironment environment) {
         this(project, caches, minecraft, namedSpec(project, caches, environment));
     }
 
@@ -107,8 +109,8 @@ public final class VanillaTasks {
         this.versionMeta = spec.versionMeta();
         this.versionCacheDirectory = spec.versionCacheDirectory();
         this.assetIndexFile = caches.getDirectory()
-            .file(this.versionMeta.map(meta -> "assets/indexes/" + meta.assetIndex().id() + ".json"))
-            .map(RegularFile::getAsFile);
+                .file(this.versionMeta.map(meta -> "assets/indexes/" + meta.assetIndex().id() + ".json"))
+                .map(RegularFile::getAsFile);
         this.clientJar = this.versionCacheDirectory.map(dir -> dir.file("client.jar").getAsFile());
         this.serverJar = this.versionCacheDirectory.map(dir -> dir.file("server.jar").getAsFile());
 
@@ -120,24 +122,19 @@ public final class VanillaTasks {
         var assetIndex = this.versionMeta.map(VersionJson::assetIndex);
 
         var factory = project.getDependencyFactory();
-        this.vanillaConfig = Objects.config(
-            project, configurationName(spec, "vanilla", ""),
-            "Minecraft libraries for the " + spec.cacheName() + " environment, from its launcher metadata."
-        );
-        this.vanillaNativesConfig = Objects.config(
-            project, configurationName(spec, "vanillaNatives", "Natives"),
-            "Minecraft platform natives for the " + spec.cacheName() + " environment."
-        );
+        this.vanillaConfig = Configurations.resolvable(project, configurationName(spec, "vanilla", ""),
+                "Minecraft libraries for the " + spec.cacheName() + " environment, from its launcher metadata.");
+        this.vanillaNativesConfig = Configurations.resolvable(project,
+                configurationName(spec, "vanillaNatives", "Natives"),
+                "Minecraft platform natives for the " + spec.cacheName() + " environment.");
         this.vanillaConfig.configure(config -> config.withDependencies(dependencies -> {
-            addLibraries(
-                factory, dependencies, this.versionMeta.get(), library -> library.allowed(RuleContext.current())
-            );
+            addLibraries(factory, dependencies, this.versionMeta.get(),
+                    library -> library.allowed(RuleContext.current()));
             ResolvedLibraries.removeExcluded(dependencies, config);
         }));
         var selectedVanillaVersions = project.provider(() -> selectedVersions(this.vanillaConfig.get()));
-        this.vanillaNativesConfig.configure(config -> config.withDependencies(dependencies -> addNatives(
-            factory, dependencies, this.versionMeta.get(), selectedVanillaVersions.get()
-        )));
+        this.vanillaNativesConfig.configure(config -> config.withDependencies(dependencies -> addNatives(factory,
+                dependencies, this.versionMeta.get(), selectedVanillaVersions.get())));
 
         var decompiler = ToolConfigs.get(project, "decompiler");
         var offline = project.getGradle().getStartParameter().isOffline();
@@ -158,28 +155,22 @@ public final class VanillaTasks {
         this.downloadServerJar = Tasks.register(project, downloadServerJarName, Download.class);
         this.downloadClientMappings = Tasks.register(project, downloadClientMappingsName, Download.class);
         this.downloadAssets = Tasks.register(project, downloadAssetsName, DownloadAssets.class);
-        this.extractNatives = Tasks.unzip(
-            project, extractNativesName, this.vanillaNativesConfig,
-            this.versionCacheDirectory.map(dir -> dir.dir("natives/" + spec.cacheName()))
-        );
-        this.remapClientToOfficial = Tasks.register(
-            project, remapClientName, RenameJar.class, project.getExtensions().getByType(RenamerExtension.class)
-        );
-        this.decompileVersion = Tasks.tool(
-            project, caches.getLocalDirectory(), decompileName, Decompile.class, decompiler
-        );
+        this.extractNatives = Tasks.unzip(project, extractNativesName, this.vanillaNativesConfig,
+                this.versionCacheDirectory.map(dir -> dir.dir("natives/" + spec.cacheName())));
+        this.remapClientToOfficial = Tasks.register(project, remapClientName, RenameJar.class,
+                project.getExtensions().getByType(RenamerExtension.class));
+        this.decompileVersion = Tasks.tool(project, caches.getLocalDirectory(), decompileName, Decompile.class,
+                decompiler);
         this.runVanillaClient = RunRegistry.register(project, runClientName, RunMinecraft.class);
         this.runVanillaServer = RunRegistry.register(project, runServerName, RunMinecraft.class);
         Tasks.group(GROUP_NAME, this.decompileVersion);
 
-        configureTasks(
-            project, caches, spec, vanillaJavaLauncher, clientMappings, serverDownload, assetIndex, decompileName,
-            offline
-        );
+        configureTasks(project, caches, spec, vanillaJavaLauncher, clientMappings, serverDownload, assetIndex,
+                decompileName, offline);
     }
 
-    public static void addDistributionLibraries(
-        DependencyFactory factory, Collection<Dependency> dependencies, VersionJson meta) {
+    public static void addDistributionLibraries(DependencyFactory factory, Collection<Dependency> dependencies,
+            VersionJson meta) {
         addLibraries(factory, dependencies, meta, library -> !isLwjgl2(library.name()));
     }
 
@@ -192,9 +183,8 @@ public final class VanillaTasks {
      * @param selectedVersions module versions pinned by the build, keyed by module
      * @param platform the platform to select natives for
      */
-    public static void addNativesFor(
-        DependencyFactory factory, Collection<Dependency> dependencies, VersionJson meta,
-        Map<String, String> selectedVersions, Platform platform) {
+    public static void addNativesFor(DependencyFactory factory, Collection<Dependency> dependencies, VersionJson meta,
+            Map<String, String> selectedVersions, Platform platform) {
         var context = RuleContext.of(platform);
         for (var library : meta.libraries(context)) {
             var classifier = library.nativeDownload(context);
@@ -205,14 +195,12 @@ public final class VanillaTasks {
             if (ordinaryArtifactWasReplaced(library, coordinates, selectedVersions)) {
                 continue;
             }
-            var matcher = Meta.NATIVES_PATTERN.matcher(classifier.path());
+            var matcher = NATIVES_PATTERN.matcher(classifier.path());
             if (!matcher.find()) {
                 throw new IllegalStateException("Failed to match regex for natives path: " + classifier.path());
             }
-            var notation = "%s:%s:%s:%s".formatted(
-                matcher.group("group").replace('/', '.'), matcher.group("name"), matcher.group("version"),
-                matcher.group("classifier")
-            );
+            var notation = "%s:%s:%s:%s".formatted(matcher.group("group").replace('/', '.'), matcher.group("name"),
+                    matcher.group("version"), matcher.group("classifier"));
             var dependency = factory.create(notation);
             dependency.setTransitive(false);
             dependencies.add(dependency);
@@ -220,11 +208,11 @@ public final class VanillaTasks {
     }
 
     public static String taskSuffix(String environmentName) {
-        return StringUtils.capitalize(environmentName);
+        return Strings.capitalize(environmentName);
     }
 
-    static void addDistributionNatives(
-        DependencyFactory factory, DependencySet dependencies, VersionJson meta, Map<String, String> selectedVersions) {
+    static void addDistributionNatives(DependencyFactory factory, DependencySet dependencies, VersionJson meta,
+            Map<String, String> selectedVersions) {
         for (var library : meta.libraries()) {
             if (!library.hasNatives() || library.classifiers().isEmpty() || isLwjgl2(library.name())) {
                 continue;
@@ -237,9 +225,8 @@ public final class VanillaTasks {
                 if (!classifier.startsWith(LauncherNames.NATIVES_PREFIX)) {
                     continue;
                 }
-                var dependency = factory.create("%s:%s:%s:%s".formatted(
-                    coordinates[0], coordinates[1], coordinates[2], classifier
-                ));
+                var dependency = factory.create("%s:%s:%s:%s".formatted(coordinates[0], coordinates[1], coordinates[2],
+                        classifier));
                 dependency.setTransitive(false);
                 dependencies.add(dependency);
             }
@@ -256,18 +243,17 @@ public final class VanillaTasks {
         return versions;
     }
 
-    static void addNatives(
-        DependencyFactory factory, DependencySet dependencies, VersionJson meta, Map<String, String> selectedVersions) {
+    static void addNatives(DependencyFactory factory, DependencySet dependencies, VersionJson meta,
+            Map<String, String> selectedVersions) {
         addNativesFor(factory, dependencies, meta, selectedVersions, Platform.current());
     }
 
     private static void verifySha1(File file, String expectedSha1) {
         var actualSha1 = IO.sha1(file);
         if (!actualSha1.equalsIgnoreCase(expectedSha1)) {
-            throw new IllegalStateException(
-                "SHA-1 mismatch for %s: expected %s but got %s. ".formatted(file, expectedSha1, actualSha1) +
-                    "Delete the file and rerun its download task."
-            );
+            throw new IllegalStateException("SHA-1 mismatch for %s: expected %s but got %s. ".formatted(file,
+                                    expectedSha1, actualSha1)
+                            + "Delete the file and rerun its download task.");
         }
     }
 
@@ -287,8 +273,8 @@ public final class VanillaTasks {
         return name.startsWith(LWJGL2_GROUP + ":");
     }
 
-    private static boolean ordinaryArtifactWasReplaced(
-        Library library, String[] coordinates, Map<String, String> selectedVersions) {
+    private static boolean ordinaryArtifactWasReplaced(Library library, String[] coordinates,
+            Map<String, String> selectedVersions) {
         if (library.artifact() == null) {
             return false;
         }
@@ -296,8 +282,8 @@ public final class VanillaTasks {
         return selectedVersion != null && !selectedVersion.equals(coordinates[2]);
     }
 
-    private static void addLibraries(
-        DependencyFactory factory, Collection<Dependency> dependencies, VersionJson meta, Predicate<Library> accept) {
+    private static void addLibraries(DependencyFactory factory, Collection<Dependency> dependencies, VersionJson meta,
+            Predicate<Library> accept) {
         var nativeModules = nativeModules(meta);
         for (var library : meta.libraries()) {
             if (library.artifact() == null || !accept.test(library)) {
@@ -313,22 +299,20 @@ public final class VanillaTasks {
 
     private static List<Map<String, String>> nativeModules(VersionJson meta) {
         return meta.libraries()
-            .stream()
-            .filter(Library::hasNatives)
-            .map(library -> library.name().split(":"))
-            .map(coordinates -> Map.of("group", coordinates[0], "module", coordinates[1]))
-            .distinct()
-            .toList();
+                .stream()
+                .filter(Library::hasNatives)
+                .map(library -> library.name().split(":"))
+                .map(coordinates -> Map.of("group", coordinates[0], "module", coordinates[1]))
+                .distinct()
+                .toList();
     }
 
     private static Spec primarySpec(Project project, CachesExtension caches, MinecraftExtension minecraft) {
         var offline = project.getGradle().getStartParameter().isOffline();
         var version = project.provider(() -> Meta.ONE_TRUE_MINECRAFT_VERSION);
         var meta = launcherMeta(project, caches, version, offline).orElse(minecraft.getVersionMeta());
-        return new Spec(
-            true, "", "vanilla", version, meta, caches.getVersionDirectory(),
-            meta.map(selected -> selected.javaMajor(8))
-        );
+        return new Spec(true, "", "vanilla", version, meta, caches.getVersionDirectory(),
+                meta.map(selected -> selected.javaMajor(8)));
     }
 
     private static Spec namedSpec(Project project, CachesExtension caches, VanillaEnvironment environment) {
@@ -337,13 +321,12 @@ public final class VanillaTasks {
         var meta = launcherMeta(project, caches, version, offline);
         var cache = version.flatMap(selected -> caches.getDirectory().dir("versions/" + selected));
         var javaMajor = environment.getJavaVersion().orElse(meta.map(selected -> selected.javaMajor(8)));
-        return new Spec(
-            false, taskSuffix(environment.getName()), environment.getName(), version, meta, cache, javaMajor
-        );
+        return new Spec(false, taskSuffix(environment.getName()), environment.getName(), version, meta, cache,
+                javaMajor);
     }
 
-    private static Provider<VersionJson> launcherMeta(
-        Project project, CachesExtension caches, Provider<String> version, boolean offline) {
+    private static Provider<VersionJson> launcherMeta(Project project, CachesExtension caches, Provider<String> version,
+            boolean offline) {
         var providers = project.getProviders();
         var cacheDirectory = caches.getDirectory();
         return version.flatMap(selected -> providers.of(LauncherVersionMetaValueSource.class, value -> {
@@ -362,11 +345,11 @@ public final class VanillaTasks {
         return spec.primary() ? primaryName : "vanilla" + spec.taskSuffix() + ending;
     }
 
-    private void configureTasks(
-        Project project, CachesExtension caches, Spec spec, Provider<JavaLauncher> vanillaJavaLauncher,
-        Provider<com.cleanroommc.launcherutils.version.Download> clientMappings,
-        Provider<com.cleanroommc.launcherutils.version.Download> serverDownload, Provider<AssetIndexInfo> assetIndex,
-        String decompileName, boolean offline) {
+    private void configureTasks(Project project, CachesExtension caches, Spec spec,
+            Provider<JavaLauncher> vanillaJavaLauncher,
+            Provider<com.cleanroommc.launcherutils.version.Download> clientMappings,
+            Provider<com.cleanroommc.launcherutils.version.Download> serverDownload,
+            Provider<AssetIndexInfo> assetIndex, String decompileName, boolean offline) {
         this.downloadAssetIndex.configure(task -> {
             task.onlyIf("VersionMeta offers an asset index", t -> assetIndex.isPresent());
             task.src(assetIndex.map(AssetIndexInfo::url));
@@ -410,21 +393,19 @@ public final class VanillaTasks {
             task.getOutput().set(this.versionCacheDirectory.map(dir -> dir.file("client-official.jar")));
         });
         this.decompileVersion.configure(task -> {
-            task.setDescription(
-                "Decompiles the selected vanilla client jar for source browsing, under official names when Mojang publishes mappings."
-            );
+            task.setDescription("Decompiles the selected vanilla client jar for source browsing, under official "
+                            + "names when Mojang publishes mappings.");
 
             task.getJavaLauncher().convention(Providers.javaLauncher(project));
             task.getLogFile().convention(caches.getLocalDirectory().file(decompileName + "/decompile.log"));
             task.getCompiledJar()
-                .fileProvider(this.versionMeta.flatMap(meta -> meta.download(VersionJson.CLIENT_MAPPINGS) != null
-                    ? this.remapClientToOfficial.flatMap(RenameJar::getOutput).map(RegularFile::getAsFile)
-                    : this.downloadClientJar.map(Download::getDest)));
+                    .fileProvider(this.versionMeta.flatMap(meta -> meta.download(VersionJson.CLIENT_MAPPINGS) != null
+                            ? this.remapClientToOfficial.flatMap(RenameJar::getOutput).map(RegularFile::getAsFile)
+                            : this.downloadClientJar.map(Download::getDest)));
             task.getLibraries().from(this.vanillaConfig);
             task.getDecompiledJar()
-                .fileProvider(this.versionCacheDirectory.zip(
-                    this.minecraftVersion, (dir, version) -> dir.file(version + "-sources.jar").getAsFile()
-                ));
+                    .fileProvider(this.versionCacheDirectory.zip(this.minecraftVersion,
+                            (dir, version) -> dir.file(version + "-sources.jar").getAsFile()));
         });
         RunRegistry.configure(project, this.runVanillaClient, task -> {
             configureRun(project, task, Side.CLIENT, spec, caches, offline, vanillaJavaLauncher);
@@ -439,9 +420,8 @@ public final class VanillaTasks {
         });
     }
 
-    private void configureRun(
-        Project project, RunMinecraft task, Side side, Spec spec, CachesExtension caches, boolean offline,
-        Provider<JavaLauncher> javaLauncher) {
+    private void configureRun(Project project, RunMinecraft task, Side side, Spec spec, CachesExtension caches,
+            boolean offline, Provider<JavaLauncher> javaLauncher) {
         task.setGroup(GROUP_NAME);
         MinecraftRuns.caches(task, caches, this.versionMeta, offline);
         task.getSide().set(side);
@@ -451,21 +431,18 @@ public final class VanillaTasks {
         task.getJavaLauncher().convention(javaLauncher);
         task.getNatives().fileProvider(this.extractNatives.map(Copy::getDestinationDir));
         if (!spec.primary()) {
-            task.setWorkingDir(
-                project.getLayout()
-                    .getProjectDirectory()
-                    .dir("run/" + spec.cacheName() + "/vanilla/" + side.name().toLowerCase(Locale.ENGLISH))
-            );
+            task.setWorkingDir(project.getLayout()
+                            .getProjectDirectory()
+                            .dir("run/" + spec.cacheName() + "/vanilla/" + side.name().toLowerCase(Locale.ENGLISH)));
         }
     }
 
-    private record Spec(
-        boolean primary,
-        String taskSuffix,
-        String cacheName,
-        Provider<String> minecraftVersion,
-        Provider<VersionJson> versionMeta,
-        Provider<Directory> versionCacheDirectory,
-        Provider<Integer> javaMajor) { }
+    private record Spec(boolean primary,
+            String taskSuffix,
+            String cacheName,
+            Provider<String> minecraftVersion,
+            Provider<VersionJson> versionMeta,
+            Provider<Directory> versionCacheDirectory,
+            Provider<Integer> javaMajor) { }
 
 }

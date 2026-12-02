@@ -19,7 +19,7 @@ import java.util.Map;
 /**
  * MCP {@code access.txt}: one {@code LEVEL owner[name[descriptor]]} entry per line.
  */
-public final class AccessMap {
+final class AccessMap {
 
     /** The key a {@link ClassChanges} holds for the class' own visibility, which no member can collide with. */
     private static final String CLASS = "";
@@ -30,7 +30,7 @@ public final class AccessMap {
         this.owners = owners;
     }
 
-    public static AccessMap load(Path file) throws IOException {
+    static AccessMap load(Path file) throws IOException {
         var owners = new HashMap<String, ClassChanges>();
         for (var line : Files.readAllLines(file)) {
             line = line.trim();
@@ -46,30 +46,30 @@ public final class AccessMap {
             var member = target.indexOf(' ');
             var owner = member < 0 ? target : target.substring(0, member);
             owners.computeIfAbsent(owner, ignored -> new ClassChanges())
-                .levels
-                .put(member < 0 ? CLASS : target.substring(member + 1), level);
+                    .levels
+                    .put(member < 0 ? CLASS : target.substring(member + 1), level);
         }
         return new AccessMap(owners);
     }
 
-    public ClassChanges get(String owner) {
+    ClassChanges get(String owner) {
         return this.owners.get(owner);
     }
 
     /** The visibility changes that apply to one class and its members. */
-    public static final class ClassChanges {
+    static final class ClassChanges {
 
         private final Map<String, AccessLevel> levels = new HashMap<>();
 
-        public AccessLevel forClass() {
+        AccessLevel forClass() {
             return this.levels.get(CLASS);
         }
 
-        public AccessLevel forField(String name) {
+        AccessLevel forField(String name) {
             return this.levels.get(name);
         }
 
-        public AccessLevel forMethod(String name, String descriptor) {
+        AccessLevel forMethod(String name, String descriptor) {
             return this.levels.get(name + " " + descriptor);
         }
 

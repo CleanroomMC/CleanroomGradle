@@ -8,7 +8,7 @@
  * This is visible-source software and is not open-source software.
  */
 
-package com.cleanroommc.gradle.api.util.lazy;
+package com.cleanroommc.gradle.api.util;
 
 import com.cleanroommc.launcherutils.version.JavaVersion;
 
@@ -23,13 +23,6 @@ public final class Providers {
 
     private Providers() { }
 
-    public static Provider<JavaLanguageVersion> targetJavaVersion(Project project) {
-        var java = project.getExtensions().findByType(JavaPluginExtension.class);
-        return java == null
-            ? project.provider(() -> JavaLanguageVersion.of(Runtime.version().feature()))
-            : java.getToolchain().getLanguageVersion();
-    }
-
     public static Provider<Integer> targetJavaMajor(Project project) {
         return targetJavaVersion(project).map(JavaLanguageVersion::asInt);
     }
@@ -42,16 +35,20 @@ public final class Providers {
     }
 
     public static Provider<JavaLauncher> javaLauncher(Project project) {
-        return javaLauncher(project.getExtensions().getByType(JavaToolchainService.class), targetJavaVersion(project));
+        return project.getExtensions()
+                .getByType(JavaToolchainService.class)
+                .launcherFor(spec -> spec.getLanguageVersion().set(targetJavaVersion(project)));
     }
 
     public static Provider<JavaLauncher> javaLauncher(JavaToolchainService toolchains, int api) {
         return toolchains.launcherFor(spec -> spec.getLanguageVersion().set(JavaLanguageVersion.of(api)));
     }
 
-    public static Provider<JavaLauncher> javaLauncher(
-        JavaToolchainService toolchains, Provider<JavaLanguageVersion> api) {
-        return toolchains.launcherFor(spec -> spec.getLanguageVersion().set(api));
+    private static Provider<JavaLanguageVersion> targetJavaVersion(Project project) {
+        var java = project.getExtensions().findByType(JavaPluginExtension.class);
+        return java == null
+                ? project.provider(() -> JavaLanguageVersion.of(Runtime.version().feature()))
+                : java.getToolchain().getLanguageVersion();
     }
 
 }

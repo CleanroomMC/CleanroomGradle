@@ -25,7 +25,7 @@ import com.cleanroommc.gradle.api.task.patch.ApplyDiffs;
 import com.cleanroommc.gradle.api.util.Environment;
 import com.cleanroommc.gradle.api.util.Natives;
 import com.cleanroommc.gradle.api.util.Property;
-import com.cleanroommc.gradle.api.util.lazy.SourceSets;
+import com.cleanroommc.gradle.api.util.SourceSets;
 
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
@@ -57,9 +57,8 @@ public final class CleanroomTasks {
     public final TaskProvider<RunMinecraft> runCleanroomServer;
     public final TaskProvider<NsightExec> runCleanroomNsightClient;
 
-    public CleanroomTasks(
-        Project project, CachesExtension caches, MinecraftExtension minecraft, LoaderExtension loader,
-        PatchesExtension patches, VanillaTasks vanilla, MCPTasks mcp, McpMappings mappings) {
+    public CleanroomTasks(Project project, CachesExtension caches, MinecraftExtension minecraft, LoaderExtension loader,
+            PatchesExtension patches, VanillaTasks vanilla, MCPTasks mcp, McpMappings mappings) {
         var mainSourceSet = SourceSets.container(project).named(SourceSet.MAIN_SOURCE_SET_NAME);
         SourceSets.extendFromConfiguration(project, mainSourceSet, vanilla.vanillaConfig);
         var minecraftPatchDev = patches.getPatchDev().register("minecraft", env -> {
@@ -73,19 +72,19 @@ public final class CleanroomTasks {
 
         this.setup = Tasks.register(project, "setup");
         this.setup.configure(task -> {
-            task.setDescription(
-                "Creates the loader environment by decompiling Minecraft and applying current patches."
-            );
+            task.setDescription("Creates the loader environment by decompiling Minecraft and applying current "
+                            + "patches.");
             task.dependsOn(minecraftPatchDev.map(PatchDevEnvironment::getApplyDiffs), mcp.prepareMcpInjectedSources);
         });
 
         mainSourceSet.configure(sourceSet -> {
             sourceSet.getJava().srcDir(mcp.prepareMcpInjectedSources.map(Copy::getDestinationDir));
             sourceSet.getJava()
-                .srcDir(minecraftPatchDev.flatMap(env -> env.getInitializeDiffs()
-                    .flatMap(ApplyDiffs::getModifiedDirectory)));
+                    .srcDir(minecraftPatchDev.flatMap(env -> env.getInitializeDiffs()
+                            .flatMap(ApplyDiffs::getModifiedDirectory)));
             project.getTasks().named(sourceSet.getCompileJavaTaskName(), JavaCompile.class).configure(task -> {
-                task.dependsOn(minecraftPatchDev.map(PatchDevEnvironment::getPrepareEnvironment), mcp.prepareMcpInjectedSources);
+                task.dependsOn(minecraftPatchDev.map(PatchDevEnvironment::getPrepareEnvironment),
+                        mcp.prepareMcpInjectedSources);
                 task.mustRunAfter(minecraftPatchDev.map(PatchDevEnvironment::getApplyDiffs));
             });
         });
@@ -99,33 +98,32 @@ public final class CleanroomTasks {
         this.writeBootList.configure(task -> {
             task.setDescription("Writes the boot list, which names what Cleanroom's library loader defines.");
             // The boot list ships to every platform, so it names the jars distributions ship rather than this platform's
-            task.getLibraries().set(everyPlatform.zip(
-                project.getConfigurations()
-                    .named("distributionLibraries")
-                    .flatMap(configuration -> configuration.getIncoming()
-                        .artifactView(view -> view.componentFilter(component -> component instanceof ModuleComponentIdentifier id &&
-                            bootLibraries.get().contains(id.getGroup() + ":" + id.getModule())))
-                        .getArtifacts()
-                        .getResolvedArtifacts())
-                    .map(artifacts -> {
-                        var names = new ArrayList<String>();
-                        var perPlatform = new LinkedHashMap<String, List<String>>();
-                        for (var artifact : artifacts) {
-                            var id = (ModuleComponentIdentifier) artifact.getId().getComponentIdentifier();
-                            var name = artifact.getFile().getName();
-                            if (name.equals(id.getModule() + "-" + id.getVersion() + ".jar")) {
-                                names.add(name);
-                            } else {
-                                perPlatform.computeIfAbsent(id.getModuleIdentifier().toString(), _ -> new ArrayList<>())
-                                    .add(name);
-                            }
-                        }
-                        perPlatform.values()
-                            .forEach(jars -> names.add(String.join(" ", jars.stream().sorted().toList())));
-                        return names;
-                    }),
-                (checked, names) -> names
-            ));
+            task.getLibraries().set(everyPlatform.zip(project.getConfigurations()
+                            .named("distributionLibraries")
+                            .flatMap(configuration -> configuration.getIncoming()
+                                    .artifactView(view -> view.componentFilter(component -> component instanceof ModuleComponentIdentifier id
+                                            && bootLibraries.get().contains(id.getGroup() + ":" + id.getModule())))
+                                    .getArtifacts()
+                                    .getResolvedArtifacts())
+                            .map(artifacts -> {
+                                var names = new ArrayList<String>();
+                                var perPlatform = new LinkedHashMap<String, List<String>>();
+                                for (var artifact : artifacts) {
+                                    var id = (ModuleComponentIdentifier) artifact.getId().getComponentIdentifier();
+                                    var name = artifact.getFile().getName();
+                                    if (name.equals(id.getModule() + "-" + id.getVersion() + ".jar")) {
+                                        names.add(name);
+                                    } else {
+                                        perPlatform.computeIfAbsent(id.getModuleIdentifier().toString(),
+                                                _ -> new ArrayList<>())
+                                                .add(name);
+                                    }
+                                }
+                                perPlatform.values()
+                                        .forEach(jars -> names.add(String.join(" ", jars.stream().sorted().toList())));
+                                return names;
+                            }),
+                    (checked, names) -> names));
             task.getResources().set(loader.getBootResources());
             task.getAnnotation().set(loader.getBootAnnotation());
             task.getClasses().set(mainSourceSet.flatMap(sourceSet -> sourceSet.getJava().getClassesDirectory()));
@@ -134,12 +132,14 @@ public final class CleanroomTasks {
         mainSourceSet.configure(sourceSet -> sourceSet.getResources().srcDir(this.writeBootList));
 
         project.getTasks()
-            .named(JavaPlugin.PROCESS_RESOURCES_TASK_NAME, ProcessResources.class)
-            .configure(task -> task.doLast("checkBootList", t -> {
-                if (!new File(((ProcessResources) t).getDestinationDir(), WriteBootList.PATH).isFile()) {
-                    throw new GradleException(WriteBootList.PATH + " is missing from the resources. Add to sourceSets.main.resources.srcDirs instead of assigning it.");
-                }
-            }));
+                .named(JavaPlugin.PROCESS_RESOURCES_TASK_NAME, ProcessResources.class)
+                .configure(task -> task.doLast("checkBootList", t -> {
+                    if (!new File(((ProcessResources) t).getDestinationDir(), WriteBootList.PATH).isFile()) {
+                        throw new GradleException(WriteBootList.PATH
+                                        + " is missing from the resources. Add to sourceSets.main.resources.srcDirs "
+                                        + "instead of assigning it.");
+                    }
+                }));
 
         // The loader's log4j configuration writes logs/ next to the working directory, which Gradle
         // leaves at the project root for tests
@@ -161,15 +161,18 @@ public final class CleanroomTasks {
         Tasks.group(RUNS_GROUP_NAME, this.runCleanroomClient, this.runCleanroomServer, this.runCleanroomNsightClient);
 
         RunRegistry.configure(project, this.runCleanroomClient, task -> {
-            task.dependsOn(mainSourceSet.map(SourceSet::getClassesTaskName), vanilla.downloadAssets, mappings.writeSrg2Mcp);
+            task.dependsOn(mainSourceSet.map(SourceSet::getClassesTaskName), vanilla.downloadAssets,
+                    mappings.writeSrg2Mcp);
             MinecraftRuns.caches(task, caches, minecraft.getVersionMeta(), offline);
             task.getSide().set(Side.CLIENT);
             task.getEnv().set(Environment.CLEANROOM);
             task.getMinecraftVersion().set(vanilla.minecraftVersion);
             task.setWorkingDir(runDir.dir("client"));
             task.getNatives().fileProvider(natives);
-            task.classpath(mainSourceSet.map(SourceSet::getRuntimeClasspath), mcp.splitClientJar.flatMap(SplitJar::getExtraJar));
-            MinecraftRuns.fml(task, true, loader.getClientLaunchClass(), loader.getClientTweakClass(), loader.getInstallerJvmArgs(), srgToMcp);
+            task.classpath(mainSourceSet.map(SourceSet::getRuntimeClasspath),
+                    mcp.splitClientJar.flatMap(SplitJar::getExtraJar));
+            MinecraftRuns.fml(task, true, loader.getClientLaunchClass(), loader.getClientTweakClass(),
+                    loader.getInstallerJvmArgs(), srgToMcp);
         });
 
         RunRegistry.configure(project, this.runCleanroomServer, task -> {
@@ -180,17 +183,24 @@ public final class CleanroomTasks {
             task.getMinecraftVersion().set(vanilla.minecraftVersion);
             task.setWorkingDir(runDir.dir("server"));
             task.getNatives().fileProvider(natives);
-            task.classpath(mainSourceSet.map(SourceSet::getRuntimeClasspath), mcp.splitServerJar.flatMap(SplitJar::getExtraJar));
-            MinecraftRuns.fml(task, false, loader.getServerLaunchClass(), loader.getServerTweakClass(), loader.getInstallerJvmArgs(), srgToMcp);
+            task.classpath(mainSourceSet.map(SourceSet::getRuntimeClasspath),
+                    mcp.splitServerJar.flatMap(SplitJar::getExtraJar));
+            MinecraftRuns.fml(task, false, loader.getServerLaunchClass(), loader.getServerTweakClass(),
+                    loader.getInstallerJvmArgs(), srgToMcp);
         });
 
         RunRegistry.configure(project, this.runCleanroomNsightClient, task -> {
-            task.dependsOn(mainSourceSet.map(SourceSet::getClassesTaskName), vanilla.downloadAssets, vanilla.extractNatives, mappings.writeSrg2Mcp);
+            task.dependsOn(mainSourceSet.map(SourceSet::getClassesTaskName), vanilla.downloadAssets,
+                    vanilla.extractNatives, mappings.writeSrg2Mcp);
             task.getActivity().set(Property.NSIGHT_ACTIVITY.value(project.getProviders()));
             task.getNgfxPath().set(Property.NSIGHT_NGFX_PATH.value(project.getProviders()));
             task.getRunTaskName().set(this.runCleanroomClient.getName());
-            task.getGradleWrapperJar().set(project.getLayout().getProjectDirectory().file("gradle/wrapper/gradle-wrapper.jar"));
-            task.getJavaExecutable().set(this.runCleanroomClient.flatMap(RunMinecraft::getJavaLauncher).map(launcher -> launcher.getExecutablePath().getAsFile().getAbsolutePath()));
+            task.getGradleWrapperJar()
+                    .set(project.getLayout().getProjectDirectory().file("gradle/wrapper/gradle-wrapper.jar"));
+            task.getJavaExecutable()
+                    .set(this.runCleanroomClient
+                                    .flatMap(RunMinecraft::getJavaLauncher)
+                                    .map(launcher -> launcher.getExecutablePath().getAsFile().getAbsolutePath()));
         });
     }
 

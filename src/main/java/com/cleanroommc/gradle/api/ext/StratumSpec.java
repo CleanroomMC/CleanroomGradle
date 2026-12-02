@@ -38,12 +38,10 @@ public abstract class StratumSpec {
     /**
      * The order members are written in.
      */
-    private static final List<String> ORDER = List.of(
-        "schema", "id", "version", "name", "summary", "description", "license", "credits", "updates", "authors",
-        "contributors", "links", "art", "kind", "side", "requires", "optional", "conflicts", "before", "after",
-        "provides", "network", "compatibleSince", "checkForTamper", "mixins", "accessTransformers", "primer",
-        "instance", "priority", "custom"
-    );
+    private static final List<String> ORDER = List.of("schema", "id", "version", "name", "summary", "description",
+            "license", "credits", "updates", "authors", "contributors", "links", "art", "kind", "side", "requires",
+            "optional", "conflicts", "before", "after", "provides", "network", "compatibleSince", "checkForTamper",
+            "mixins", "accessTransformers", "primer", "instance", "priority", "custom");
 
     private final List<Person> authors = new ArrayList<>();
     private final List<Person> contributors = new ArrayList<>();
@@ -88,9 +86,8 @@ public abstract class StratumSpec {
             case Number number -> new JsonPrimitive(number);
             case CharSequence text -> new JsonPrimitive(text.toString());
             default ->
-                throw new InvalidUserDataException(
-                    "custom holds a " + value.getClass().getName() + ". Use maps, lists, strings, numbers and booleans."
-                );
+                    throw new InvalidUserDataException("custom holds a " + value.getClass().getName()
+                                    + ". Use maps, lists, strings, numbers and booleans.");
         };
     }
 
@@ -314,10 +311,10 @@ public abstract class StratumSpec {
         public abstract Property<String> getOrder();
 
         JsonElement toJson() {
-            if (!getReason().isPresent() &&
-                !getLink().isPresent() &&
-                !getSide().isPresent() &&
-                !getOrder().isPresent()) {
+            if (!getReason().isPresent()
+                    && !getLink().isPresent()
+                    && !getSide().isPresent()
+                    && !getOrder().isPresent()) {
                 return new JsonPrimitive(getVersion().getOrElse("*"));
             }
             var members = new LinkedHashMap<String, Provider<String>>();

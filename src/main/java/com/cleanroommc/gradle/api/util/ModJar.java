@@ -38,7 +38,6 @@ import java.util.jar.Attributes;
 import java.util.jar.JarFile;
 import java.util.jar.Manifest;
 import java.util.regex.Pattern;
-import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /**
@@ -49,19 +48,16 @@ public final class ModJar {
     public static final String MOD_FILE = "mod.json";
     public static final String STRATUM_FILE = "stratum.json";
     public static final String DIGEST_FILE = "META-INF/cleanroom.digest";
+    public static final Pattern ID = Pattern.compile("[a-z][a-z0-9_]{1,63}");
 
     private static final String[] ENTRYPOINTS = {
-        "com/cleanroommc/cleanroom/mod/Mod",
-        "com/cleanroommc/cleanroom/mod/ClientMod",
-        "com/cleanroommc/cleanroom/mod/ServerMod",
-        "com/cleanroommc/boot/primer/Primer"
+            "com/cleanroommc/cleanroom/mod/Mod", "com/cleanroommc/cleanroom/mod/ClientMod",
+            "com/cleanroommc/cleanroom/mod/ServerMod", "com/cleanroommc/boot/primer/Primer"
     };
     private static final String[] LABELS = { "Mod", "ClientMod", "ServerMod", "Primer" };
-    private static final Pattern ID = Pattern.compile("[a-z][a-z0-9_]{1,63}");
     private static final Pattern RANGE = Pattern.compile("[\\[(][^\\[\\]()]*[\\])](,[\\[(][^\\[\\]()]*[\\])])*");
-    private static final Set<String> MOD_ONLY = Set.of(
-        "kind", "side", "network", "checkForTamper", "updates", "mixins", "accessTransformers", "primer", "instance"
-    );
+    private static final Set<String> MOD_ONLY = Set.of("kind", "side", "network", "checkForTamper", "updates", "mixins",
+            "accessTransformers", "primer", "instance");
 
     private final String name;
     private final Attributes manifest;
@@ -91,15 +87,13 @@ public final class ModJar {
                         manifest = new Manifest(stream).getMainAttributes();
                     }
                 } else if (entryName.equals(MOD_FILE)) {
-                    mod = read(zip, entry);
+                    mod = IO.readEntry(zip, entry);
                 } else if (entryName.equals(STRATUM_FILE)) {
-                    stratum = read(zip, entry);
+                    stratum = IO.readEntry(zip, entry);
                 } else if (entryName.endsWith(".class")) {
-                    var reader = new ClassReader(read(zip, entry));
-                    classes.put(
-                        reader.getClassName(),
-                        new Header(reader.getAccess(), reader.getSuperName(), reader.getInterfaces())
-                    );
+                    var reader = new ClassReader(IO.readEntry(zip, entry));
+                    classes.put(reader.getClassName(),
+                            new Header(reader.getAccess(), reader.getSuperName(), reader.getInterfaces()));
                 }
             }
             return new ModJar(jar.getFileName().toString(), manifest, mod, stratum, classes);
@@ -121,13 +115,13 @@ public final class ModJar {
         }
         try (var zip = new ZipFile(jar.toFile())) {
             var entries = zip.stream()
-                .filter(entry -> !entry.isDirectory() && !entry.getName().equals(DIGEST_FILE))
-                .sorted((a, b) -> a.getName().compareTo(b.getName()))
-                .toList();
+                    .filter(entry -> !entry.isDirectory() && !entry.getName().equals(DIGEST_FILE))
+                    .sorted((a, b) -> a.getName().compareTo(b.getName()))
+                    .toList();
             for (var entry : entries) {
                 digest.update(entry.getName().getBytes(StandardCharsets.UTF_8));
                 digest.update((byte) 0);
-                digest.update(read(zip, entry));
+                digest.update(IO.readEntry(zip, entry));
             }
         }
         return HexFormat.of().formatHex(digest.digest());
@@ -145,12 +139,6 @@ public final class ModJar {
         var check = new Check(file.equals(STRATUM_FILE), file + " in " + where + ": ", new ArrayList<>());
         check.descriptor(json);
         return check.findings();
-    }
-
-    private static byte[] read(ZipFile zip, ZipEntry entry) throws IOException {
-        try (var stream = zip.getInputStream(entry)) {
-            return stream.readAllBytes();
-        }
     }
 
     private static JsonObject parse(byte[] bytes) {
@@ -192,10 +180,10 @@ public final class ModJar {
 
     public boolean checkForTamper() {
         var json = this.mod == null ? null : parse(this.mod);
-        return json != null &&
-            json.get("checkForTamper") instanceof JsonPrimitive value &&
-            value.isBoolean() &&
-            value.getAsBoolean();
+        return json != null
+                && json.get("checkForTamper") instanceof JsonPrimitive value
+                && value.isBoolean()
+                && value.getAsBoolean();
     }
 
     public List<Finding> checkMod() {
@@ -203,21 +191,19 @@ public final class ModJar {
         var kinds = entrypoints(findings);
         if (this.mod == null) {
             if (kinds != 0) {
-                findings.add(new Finding(
-                    CleanroomProblems.MOD_ENTRYPOINT,
-                    this.name + " holds a Mod, ClientMod, ServerMod or Primer and no " + MOD_FILE,
-                    "Cleanroom fails the launch, since a mod can't load without " + MOD_FILE + " at the jar's root.",
-                    "Add " + MOD_FILE + " to the main resources, or declare the mod with cleanroom.mod { }"
-                ));
+                findings.add(new Finding(CleanroomProblems.MOD_ENTRYPOINT,
+                        this.name + " holds a Mod, ClientMod, ServerMod or Primer and no " + MOD_FILE,
+                        "Cleanroom fails the launch, since a mod can't load without " + MOD_FILE
+                                + " at the jar's root.",
+                        "Add " + MOD_FILE + " to the main resources, or declare the mod with cleanroom.mod { }"));
             }
             return findings;
         }
         if (this.stratum != null) {
-            findings.add(new Finding(
-                CleanroomProblems.JAR_CONTENT, this.name + " holds both " + MOD_FILE + " and " + STRATUM_FILE,
-                "Cleanroom fails the launch on a jar holding both. A mod needs only " + MOD_FILE + ".",
-                "Remove " + STRATUM_FILE + ". A mod's data and assets load without it"
-            ));
+            findings.add(new Finding(CleanroomProblems.JAR_CONTENT,
+                    this.name + " holds both " + MOD_FILE + " and " + STRATUM_FILE,
+                    "Cleanroom fails the launch on a jar holding both. A mod needs only " + MOD_FILE + ".",
+                    "Remove " + STRATUM_FILE + ". A mod's data and assets load without it"));
         }
         for (var attribute : List.of("ModType", "FMLAT", "MixinConfigs")) {
             var value = this.manifest.getValue(attribute);
@@ -232,12 +218,10 @@ public final class ModJar {
         }
         findings.addAll(validate(json, MOD_FILE, this.name));
         if (json.has("primer") && (kinds & 8) == 0) {
-            findings.add(new Finding(
-                CleanroomProblems.MOD_ENTRYPOINT,
-                MOD_FILE + " in " + this.name + " sets primer, and the jar holds no Primer",
-                "Cleanroom fails the launch, since primer orders a Primer the jar does not have.",
-                "Add a class implementing Primer, or remove primer from " + MOD_FILE
-            ));
+            findings.add(new Finding(CleanroomProblems.MOD_ENTRYPOINT,
+                    MOD_FILE + " in " + this.name + " sets primer, and the jar holds no Primer",
+                    "Cleanroom fails the launch, since primer orders a Primer the jar does not have.",
+                    "Add a class implementing Primer, or remove primer from " + MOD_FILE));
         }
         return findings;
     }
@@ -245,26 +229,20 @@ public final class ModJar {
     public List<Finding> checkStratum() {
         var findings = new ArrayList<Finding>();
         if (this.stratum == null) {
-            findings.add(new Finding(
-                CleanroomProblems.JAR_CONTENT, this.name + " holds no " + STRATUM_FILE,
-                "Cleanroom reads the jar as a plain resource pack, so its data never loads.",
-                "Add src/main/resources/" + STRATUM_FILE + ", or set cleanroom.stratum { id = '...' }"
-            ));
+            findings.add(new Finding(CleanroomProblems.JAR_CONTENT, this.name + " holds no " + STRATUM_FILE,
+                    "Cleanroom reads the jar as a plain resource pack, so its data never loads.",
+                    "Add src/main/resources/" + STRATUM_FILE + ", or set cleanroom.stratum { id = '...' }"));
         }
         if (this.mod != null) {
-            findings.add(new Finding(
-                CleanroomProblems.JAR_CONTENT, this.name + " holds " + MOD_FILE,
-                "A stratum holds only data and assets, and Cleanroom fails the launch on a jar holding both files.",
-                "Remove " + MOD_FILE + ". A mod is a userdev project declared with cleanroom.mod { }"
-            ));
+            findings.add(new Finding(CleanroomProblems.JAR_CONTENT, this.name + " holds " + MOD_FILE,
+                    "A stratum holds only data and assets, and Cleanroom fails the launch on a jar holding both files.",
+                    "Remove " + MOD_FILE + ". A mod is a userdev project declared with cleanroom.mod { }"));
         }
         if (!this.classes.isEmpty()) {
-            findings.add(new Finding(
-                CleanroomProblems.JAR_CONTENT,
-                this.name + " holds " + this.classes.size() + (this.classes.size() == 1 ? " class" : " classes"),
-                "A stratum holds only data and assets, and Cleanroom fails the launch on one holding code.",
-                "Move the code into a mod, or remove the .class files from the stratum's resources"
-            ));
+            findings.add(new Finding(CleanroomProblems.JAR_CONTENT,
+                    this.name + " holds " + this.classes.size() + (this.classes.size() == 1 ? " class" : " classes"),
+                    "A stratum holds only data and assets, and Cleanroom fails the launch on one holding code.",
+                    "Move the code into a mod, or remove the .class files from the stratum's resources"));
         }
         if (this.stratum != null) {
             var json = parse(this.stratum);
@@ -283,35 +261,29 @@ public final class ModJar {
         var label = attribute + " in " + this.name + " is ignored beside " + MOD_FILE;
         return switch (attribute) {
             case "ModType" ->
-                new Finding(
-                    CleanroomProblems.IGNORED_MANIFEST_ATTRIBUTE, label,
-                    MOD_FILE + " marks the jar as a Cleanroom mod, so Cleanroom ignores ModType.",
-                    "Remove ModType from jar.manifest"
-                );
+                    new Finding(CleanroomProblems.IGNORED_MANIFEST_ATTRIBUTE, label,
+                            MOD_FILE + " marks the jar as a Cleanroom mod, so Cleanroom ignores ModType.",
+                            "Remove ModType from jar.manifest");
             case "FMLAT" ->
-                new Finding(
-                    CleanroomProblems.IGNORED_MANIFEST_ATTRIBUTE, label,
-                    "Cleanroom reads a Cleanroom mod's access transformers from " + MOD_FILE +
-                        " and ignores FMLAT, so " + value.trim() + " never " +
-                        (names.size() == 1 ? "applies." : "apply."),
-                    "Remove FMLAT from jar.manifest and add \"accessTransformers\": [" + list + "] to " + MOD_FILE + "."
-                );
+                    new Finding(CleanroomProblems.IGNORED_MANIFEST_ATTRIBUTE, label,
+                            "Cleanroom reads a Cleanroom mod's access transformers from " + MOD_FILE
+                                    + " and ignores FMLAT, so " + value.trim() + " never "
+                                    + (names.size() == 1 ? "applies." : "apply."),
+                            "Remove FMLAT from jar.manifest and add \"accessTransformers\": [" + list + "] to "
+                                    + MOD_FILE + ".");
             default ->
-                new Finding(
-                    CleanroomProblems.IGNORED_MANIFEST_ATTRIBUTE, label,
-                    "Cleanroom reads a Cleanroom mod's Mixin configs from " + MOD_FILE +
-                        " and ignores MixinConfigs, so " + value.trim() + " never " +
-                        (names.size() == 1 ? "loads." : "load."),
-                    "Remove MixinConfigs from jar.manifest and add \"mixins\": [" + list + "] to " + MOD_FILE + "."
-                );
+                    new Finding(CleanroomProblems.IGNORED_MANIFEST_ATTRIBUTE, label,
+                            "Cleanroom reads a Cleanroom mod's Mixin configs from " + MOD_FILE
+                                    + " and ignores MixinConfigs, so " + value.trim() + " never "
+                                    + (names.size() == 1 ? "loads." : "load."),
+                            "Remove MixinConfigs from jar.manifest and add \"mixins\": [" + list + "] to " + MOD_FILE
+                                    + ".");
         };
     }
 
     private Finding malformed(String file) {
-        return new Finding(
-            CleanroomProblems.INVALID_DESCRIPTOR, file + " in " + this.name + " is not a JSON object",
-            "Cleanroom fails the launch on a descriptor it can't read.", "Fix the JSON in " + file
-        );
+        return new Finding(CleanroomProblems.INVALID_DESCRIPTOR, file + " in " + this.name + " is not a JSON object",
+                "Cleanroom fails the launch on a descriptor it can't read.", "Fix the JSON in " + file);
     }
 
     /**
@@ -327,14 +299,12 @@ public final class ModJar {
             var kind = kinds(entry.getKey(), known);
             var className = entry.getKey().replace('/', '.');
             if (Integer.bitCount(kind) > 1) {
-                findings.add(new Finding(
-                    CleanroomProblems.MOD_ENTRYPOINT,
-                    className + " in " + this.name +
-                        " implements more than one of Mod, ClientMod, ServerMod and Primer",
-                    "Cleanroom fails the launch. Each needs a class of its own, so a side's code never loads on the " +
-                        "other side and game code never loads at boot.",
-                    "Split " + className + " into one class per interface"
-                ));
+                findings.add(new Finding(CleanroomProblems.MOD_ENTRYPOINT,
+                        className + " in " + this.name
+                                + " implements more than one of Mod, ClientMod, ServerMod and Primer",
+                        "Cleanroom fails the launch. Each needs a class of its own, so a side's code never loads on "
+                                + "the " + "other side and game code never loads at boot.",
+                        "Split " + className + " into one class per interface"));
             }
             for (var bit = 0; bit < 4; bit++) {
                 if ((kind & 1 << bit) != 0) {
@@ -346,12 +316,10 @@ public final class ModJar {
         for (var bit = 0; bit < 4; bit++) {
             var names = found.get(bit).stream().sorted().toList();
             if (names.size() > 1) {
-                findings.add(new Finding(
-                    CleanroomProblems.MOD_ENTRYPOINT,
-                    this.name + " holds more than one " + LABELS[bit] + ": " + String.join(", ", names),
-                    "Cleanroom fails the launch, since a mod has at most one " + LABELS[bit] + ".",
-                    "Keep one concrete " + LABELS[bit] + ", and make the others abstract or remove them"
-                ));
+                findings.add(new Finding(CleanroomProblems.MOD_ENTRYPOINT,
+                        this.name + " holds more than one " + LABELS[bit] + ": " + String.join(", ", names),
+                        "Cleanroom fails the launch, since a mod has at most one " + LABELS[bit] + ".",
+                        "Keep one concrete " + LABELS[bit] + ", and make the others abstract or remove them"));
             }
             if (!names.isEmpty()) {
                 kinds |= 1 << bit;
@@ -399,10 +367,8 @@ public final class ModJar {
     public record Finding(ProblemId id, String label, String details, String solution) {
 
         static Finding descriptor(String label, String solution) {
-            return new Finding(
-                CleanroomProblems.INVALID_DESCRIPTOR, label, "Cleanroom fails the launch on this descriptor.",
-                solution
-            );
+            return new Finding(CleanroomProblems.INVALID_DESCRIPTOR, label,
+                    "Cleanroom fails the launch on this descriptor.", solution);
         }
 
     }
@@ -419,10 +385,8 @@ public final class ModJar {
         void descriptor(JsonObject json) {
             for (var key : json.keySet()) {
                 if (this.stratum && MOD_ONLY.contains(key)) {
-                    problem(
-                        "$." + key, "is not allowed in a stratum, which holds no code",
-                        "Remove " + key + ". A stratum that needs it is a mod"
-                    );
+                    problem("$." + key, "is not allowed in a stratum, which holds no code",
+                            "Remove " + key + ". A stratum that needs it is a mod");
                 }
             }
             var schema = json.get("schema");
@@ -430,10 +394,8 @@ public final class ModJar {
                 if (!(schema instanceof JsonPrimitive number && number.isNumber())) {
                     problem("$.schema", "must be a number", "Set schema to 1, or leave it out");
                 } else if (number.getAsInt() != 1) {
-                    problem(
-                        "$.schema", "is " + schema + ", and Cleanroom reads only 1",
-                        "Set schema to 1, or leave it out"
-                    );
+                    problem("$.schema", "is " + schema + ", and Cleanroom reads only 1",
+                            "Set schema to 1, or leave it out");
                 }
             }
             var id = string(json, "$", "id");
@@ -442,10 +404,8 @@ public final class ModJar {
                     problem("$.id", "is required", "Set id");
                 }
             } else if (!ID.matcher(id).matches()) {
-                problem(
-                    "$.id", "'" + id + "' must match " + ID.pattern(),
-                    "Use 2 to 64 lowercase letters, digits and underscores, starting with a letter"
-                );
+                problem("$.id", "'" + id + "' must match " + ID.pattern(),
+                        "Use 2 to 64 lowercase letters, digits and underscores, starting with a letter");
             }
             version(json);
             string(json, "$", "name");
@@ -467,10 +427,8 @@ public final class ModJar {
             network(json, side == null ? "both" : side);
             if (object(json, "$", "compatibleSince") instanceof JsonObject since) {
                 if (string(since, "$.compatibleSince", "network") != null && this.stratum) {
-                    problem(
-                        "$.compatibleSince.network", "is not allowed in a stratum, whose data the server syncs",
-                        "Remove compatibleSince.network"
-                    );
+                    problem("$.compatibleSince.network", "is not allowed in a stratum, whose data the server syncs",
+                            "Remove compatibleSince.network");
                 }
                 string(since, "$.compatibleSince", "saves");
             }
@@ -513,20 +471,17 @@ public final class ModJar {
                     problem("$.version", "is required", "Set version");
                 }
             } else if (version.contains("${")) {
-                this.findings.add(new Finding(
-                    CleanroomProblems.DESCRIPTOR_VERSION,
-                    this.prefix + "$.version '" + version +
-                        "' still holds a placeholder the build should have expanded",
-                    "Cleanroom fails the launch on an unexpanded version.",
-                    "Write \"${version}\", which CleanroomGradle replaces with the project version, or expand the " +
-                        "placeholder in processResources"
-                ));
+                this.findings.add(new Finding(CleanroomProblems.DESCRIPTOR_VERSION,
+                        this.prefix + "$.version '" + version
+                                + "' still holds a placeholder the build should have expanded",
+                        "Cleanroom fails the launch on an unexpanded version.",
+                        "Write \"${version}\", which CleanroomGradle replaces with the project version, or expand the "
+                                + "placeholder in processResources"));
             } else if (version.equals("unspecified")) {
-                this.findings.add(new Finding(
-                    CleanroomProblems.DESCRIPTOR_VERSION, this.prefix + "$.version is 'unspecified'",
-                    "The project has no version, so every build of the mod reads as the same version.",
-                    "Set version in the buildscript"
-                ));
+                this.findings.add(new Finding(CleanroomProblems.DESCRIPTOR_VERSION,
+                        this.prefix + "$.version is 'unspecified'",
+                        "The project has no version, so every build of the mod reads as the same version.",
+                        "Set version in the buildscript"));
             }
         }
 
@@ -553,10 +508,8 @@ public final class ModJar {
 
         private void range(String path, String range) {
             if (range != null && !range.equals("*") && !RANGE.matcher(range).matches()) {
-                problem(
-                    path, "'" + range + "' must be '*' or a range",
-                    "Use '*' or a range such as '[1.2,)' or '[1.0,2.0)'"
-                );
+                problem(path, "'" + range + "' must be '*' or a range",
+                        "Use '*' or a range such as '[1.2,)' or '[1.0,2.0)'");
             }
         }
 
@@ -578,10 +531,8 @@ public final class ModJar {
             }
             var other = side.equals("client") ? "server" : "client";
             if (!side.equals("both") && "required".equals(other.equals("client") ? client : server)) {
-                problem(
-                    "$.network", "requires the mod on the " + other + ", where 'side' keeps it from loading",
-                    "Leave the " + other + " out of network, or set side to 'both'"
-                );
+                problem("$.network", "requires the mod on the " + other + ", where 'side' keeps it from loading",
+                        "Leave the " + other + " out of network, or set side to 'both'");
             }
         }
 
@@ -593,28 +544,25 @@ public final class ModJar {
             strings(primer, "$.primer", "before");
             strings(primer, "$.primer", "after");
             if (object(primer, "$.primer", "coremods") instanceof JsonObject coremods) {
-                var named = !strings(coremods, "$.primer.coremods", "before").isEmpty() |
-                    !strings(coremods, "$.primer.coremods", "after").isEmpty();
+                var named = !strings(coremods, "$.primer.coremods", "before").isEmpty()
+                        | !strings(coremods, "$.primer.coremods", "after").isEmpty();
                 if (named && primer.has("stage")) {
-                    problem(
-                        "$.primer.stage", "can't be set beside 'coremods', which puts the primer in the legacy stage",
-                        "Remove primer.stage"
-                    );
+                    problem("$.primer.stage",
+                            "can't be set beside 'coremods', which puts the primer in the legacy stage",
+                            "Remove primer.stage");
                 }
             }
         }
 
         private void instance(JsonObject json) {
             for (var path : strings(json, "$", "instance")) {
-                if (path.startsWith("/") ||
-                    path.indexOf('\\') >= 0 ||
-                    path.indexOf(':') >= 0 ||
-                    Arrays.stream(path.split("/"))
-                        .anyMatch(part -> part.isEmpty() || part.equals(".") || part.equals(".."))) {
-                    problem(
-                        "$.instance", "'" + path + "' must be a path inside the game directory, written with '/'",
-                        "Name a path relative to the game directory, such as 'config/modid'"
-                    );
+                if (path.startsWith("/")
+                        || path.indexOf('\\') >= 0
+                        || path.indexOf(':') >= 0
+                        || Arrays.stream(path.split("/"))
+                                .anyMatch(part -> part.isEmpty() || part.equals(".") || part.equals(".."))) {
+                    problem("$.instance", "'" + path + "' must be a path inside the game directory, written with '/'",
+                            "Name a path relative to the game directory, such as 'config/modid'");
                     return;
                 }
             }
@@ -638,9 +586,8 @@ public final class ModJar {
                     string(person, path, "role");
                     string(person, path, "link");
                 } else if (!(people.get(i) instanceof JsonPrimitive name && name.isString())) {
-                    problem(
-                        path, "must be a name or an object with a name", "Write it as a name or an object with a name"
-                    );
+                    problem(path, "must be a name or an object with a name",
+                            "Write it as a name or an object with a name");
                 }
             }
         }
@@ -648,10 +595,8 @@ public final class ModJar {
         private String choice(JsonObject json, String path, String key, String... values) {
             var chosen = string(json, path, key);
             if (chosen != null && !List.of(values).contains(chosen)) {
-                problem(
-                    path + "." + key, "'" + chosen + "' must be one of " + List.of(values),
-                    "Use one of " + List.of(values)
-                );
+                problem(path + "." + key, "'" + chosen + "' must be one of " + List.of(values),
+                        "Use one of " + List.of(values));
                 return null;
             }
             return chosen;
@@ -686,8 +631,10 @@ public final class ModJar {
             if (value == null) {
                 return List.of();
             }
-            if (value instanceof JsonArray array &&
-                array.asList().stream().allMatch(element -> element instanceof JsonPrimitive p && p.isString())) {
+            if (value instanceof JsonArray array
+                    && array.asList()
+                            .stream()
+                            .allMatch(element -> element instanceof JsonPrimitive p && p.isString())) {
                 return array.asList().stream().map(JsonElement::getAsString).toList();
             }
             problem(path + "." + key, "must be a list of strings", "Write " + key + " as a list of strings");

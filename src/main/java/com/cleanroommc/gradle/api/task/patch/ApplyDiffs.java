@@ -16,7 +16,6 @@ import com.github.difflib.DiffUtils;
 import com.github.difflib.UnifiedDiffUtils;
 import com.github.difflib.patch.PatchFailedException;
 import com.google.gson.JsonObject;
-import org.apache.commons.io.FileUtils;
 
 import org.gradle.api.DefaultTask;
 import org.gradle.api.InvalidUserDataException;
@@ -59,8 +58,8 @@ public abstract class ApplyDiffs extends DefaultTask {
     }
 
     public static List<String> patch(Path original, Path patch) throws IOException, PatchFailedException {
-        var diff = UnifiedDiffUtils.parseUnifiedDiff(FileUtils.readLines(patch.toFile(), StandardCharsets.UTF_8));
-        return DiffUtils.patch(FileUtils.readLines(original.toFile(), StandardCharsets.UTF_8), diff);
+        var diff = UnifiedDiffUtils.parseUnifiedDiff(Files.readAllLines(patch, StandardCharsets.UTF_8));
+        return DiffUtils.patch(Files.readAllLines(original, StandardCharsets.UTF_8), diff);
     }
 
     private static boolean isDirty(File modifiedFile, File originalFile, File patchFile) {
@@ -69,10 +68,10 @@ public abstract class ApplyDiffs extends DefaultTask {
         }
         try {
             var expectedLines = patchFile == null
-                ? FileUtils.readLines(originalFile, StandardCharsets.UTF_8)
-                : patch(originalFile.toPath(), patchFile.toPath());
-            return !expectedLines.equals(FileUtils.readLines(modifiedFile, StandardCharsets.UTF_8));
-        } catch (Throwable t) {
+                    ? Files.readAllLines(originalFile.toPath(), StandardCharsets.UTF_8)
+                    : patch(originalFile.toPath(), patchFile.toPath());
+            return !expectedLines.equals(Files.readAllLines(modifiedFile.toPath(), StandardCharsets.UTF_8));
+        } catch (IOException | PatchFailedException e) {
             return true;
         }
     }
@@ -146,21 +145,17 @@ public abstract class ApplyDiffs extends DefaultTask {
 
                 if (!targetFile.exists()) {
                     this.getLogger()
-                        .lifecycle(
-                            "Skipping {} as original file is not found. {}/{} patches applied.", relativePath,
-                            counter.incrementAndGet(), totalPatches
-                        );
+                            .lifecycle("Skipping {} as original file is not found. {}/{} patches applied.",
+                                    relativePath, counter.incrementAndGet(), totalPatches);
                 } else {
                     try {
                         var patchedLines = patch(originalFile.toPath(), patchFile.toPath());
                         this.getLogger()
-                            .lifecycle(
-                                "Patching {}. {}/{} patches applied.", relativePath, counter.incrementAndGet(),
-                                totalPatches
-                            );
+                                .lifecycle("Patching {}. {}/{} patches applied.", relativePath,
+                                        counter.incrementAndGet(), totalPatches);
                         IO.writeLines(targetFile.toPath(), patchedLines);
-                    } catch (Throwable t) {
-                        throw new RuntimeException("Unexpected error when patching %s".formatted(relativePath), t); // TODO: skip and log error?
+                    } catch (IOException | PatchFailedException e) {
+                        throw new RuntimeException("Unexpected error when patching %s".formatted(relativePath), e);
                     }
                 }
             }
@@ -194,10 +189,10 @@ public abstract class ApplyDiffs extends DefaultTask {
             if (!isDirty(fvd.getFile(), new File(originalDir, relativePath), patchedByPath.get(relativePath))) {
                 return;
             }
-            var destination = new File(dirtyDir, relativePath);
+            var destination = dirtyDir.toPath().resolve(relativePath);
             try {
-                FileUtils.forceMkdirParent(destination);
-                Files.copy(fvd.getFile().toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                Files.createDirectories(destination.toAbsolutePath().getParent());
+                Files.copy(fvd.getFile().toPath(), destination, StandardCopyOption.REPLACE_EXISTING);
             } catch (IOException e) {
                 throw new UncheckedIOException("Could not preserve dirty file %s".formatted(relativePath), e);
             }
@@ -245,21 +240,21 @@ public abstract class ApplyDiffs extends DefaultTask {
         var stamp = new File(this.getPatchesDirectory().get().getAsFile(), ".mappings.json");
         if (!stamp.isFile()) {
             this.getLogger()
-                .warn(
-                    "Patch set {} has no .mappings.json (legacy patch set); applying against names '{}' without verification.",
-                    this.getPatchesDirectory().get().getAsFile(), activeId
-                );
+                    .warn("Patch set {} has no .mappings.json (legacy patch set); applying against names '{}' "
+                                    + "without verification.",
+                            this.getPatchesDirectory().get().getAsFile(), activeId);
             return;
         }
         var json = IO.readJson(stamp, JsonObject.class);
         var patchId = json.has("names") ? json.get("names").getAsString() : null;
         if (patchId == null || !patchId.equals(activeId)) {
-            throw new InvalidUserDataException(("Mapping identity mismatch for patch set %s:%n" +
-                "  patches were generated in names: %s%n" + "  the active names source is:       %s%n" +
-                "Regenerate the patches (generate*Diffs) against the active names, " +
-                "or switch the names source back (cleanroom.namesDirectory) to match.").formatted(
-                this.getPatchesDirectory().get().getAsFile(), patchId, activeId
-            ));
+            throw new InvalidUserDataException(("Mapping identity mismatch for patch set %s:%n"
+                    + "  patches were generated in names: %s%n" + "  the active names source is:       %s%n"
+                    + "Regenerate the patches (generate*Diffs) against the active names, "
+                    + "or switch the names source back (cleanroom.namesDirectory) to match.").formatted(this.getPatchesDirectory()
+                            .get()
+                            .getAsFile(),
+                    patchId, activeId));
         }
     }
 

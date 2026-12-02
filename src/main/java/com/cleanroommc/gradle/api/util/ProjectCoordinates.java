@@ -8,9 +8,7 @@
  * This is visible-source software and is not open-source software.
  */
 
-package com.cleanroommc.gradle.api.util.lazy;
-
-import com.cleanroommc.gradle.api.util.dist.LibraryJson;
+package com.cleanroommc.gradle.api.util;
 
 import org.gradle.api.Project;
 import org.gradle.api.artifacts.repositories.MavenArtifactRepository;
@@ -59,10 +57,9 @@ public final class ProjectCoordinates {
         this.version.set(String.valueOf(project.getVersion()));
         var urls = new HashMap<String, String>();
         project.getRepositories()
-            .withType(MavenArtifactRepository.class)
-            .forEach(repository -> urls.put(
-                repository.getName(), LibraryJson.trailingSlash(repository.getUrl().toString())
-            ));
+                .withType(MavenArtifactRepository.class)
+                .forEach(repository -> urls.put(repository.getName(),
+                        Strings.trailingSlash(repository.getUrl().toString())));
         this.repositoryUrls.set(urls);
     }
 

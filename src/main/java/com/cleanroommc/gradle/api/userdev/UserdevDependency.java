@@ -12,15 +12,13 @@ package com.cleanroommc.gradle.api.userdev;
 
 import com.cleanroommc.gradle.api.schema.UserdevConfig;
 import com.cleanroommc.gradle.api.source.UserdevConfigValueSource;
+import com.cleanroommc.gradle.api.util.Configurations;
 import com.cleanroommc.gradle.api.util.dist.Repository;
 
 import org.gradle.api.InvalidUserDataException;
 import org.gradle.api.Project;
 import org.gradle.api.artifacts.Configuration;
 import org.gradle.api.artifacts.ExternalModuleDependency;
-import org.gradle.api.attributes.Category;
-import org.gradle.api.attributes.LibraryElements;
-import org.gradle.api.attributes.Usage;
 import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.RegularFile;
 import org.gradle.api.provider.Provider;
@@ -44,11 +42,10 @@ public final class UserdevDependency implements ProviderConvertible<ExternalModu
     public UserdevDependency(Project project, String version) {
         Objects.requireNonNull(version, "version");
         this.dependency = (ExternalModuleDependency) project.getDependencies()
-            .create("com.cleanroommc:cleanroom-userdev:" + version);
+                .create("com.cleanroommc:cleanroom-userdev:" + version);
         this.dependencyProvider = project.provider(() -> this.dependency);
-        this.dependency.attributes(attributes -> attributes.attribute(
-            UserdevAttributes.STAGE, UserdevAttributes.MATERIALIZED
-        ));
+        this.dependency.attributes(attributes -> attributes.attribute(UserdevAttributes.STAGE,
+                UserdevAttributes.MATERIALIZED));
         this.accessTransformers = project.getObjects().fileCollection();
 
         var rawDependency = this.dependency.copy();
@@ -61,30 +58,23 @@ public final class UserdevDependency implements ProviderConvertible<ExternalModu
         metadata.getDependencies().add(rawDependency);
         metadata.setTransitive(false);
         metadata.attributes(attributes -> {
-            attributes.attribute(Usage.USAGE_ATTRIBUTE, project.getObjects().named(Usage.class, Usage.JAVA_RUNTIME));
-            attributes.attribute(
-                Category.CATEGORY_ATTRIBUTE, project.getObjects().named(Category.class, Category.LIBRARY)
-            );
-            attributes.attribute(
-                LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE,
-                project.getObjects().named(LibraryElements.class, LibraryElements.JAR)
-            );
+            Configurations.javaRuntimeJar(project.getObjects(), attributes);
             attributes.attribute(UserdevAttributes.STAGE, UserdevAttributes.RAW);
             attributes.attribute(UserdevAttributes.ROLE, UserdevAttributes.CLASSES);
         });
         this.rawArtifact = metadata.getIncoming().getArtifacts().getResolvedArtifacts().map(artifacts -> {
             if (artifacts.size() != 1) {
-                throw new IllegalStateException("Expected one Cleanroom userdev artifact, resolved " + artifacts.size() + ".");
+                throw new IllegalStateException("Expected one Cleanroom userdev artifact, resolved " + artifacts.size()
+                                + ".");
             }
             return project.getLayout().file(project.provider(() -> artifacts.iterator().next().getFile())).get();
         });
         this.config = this.rawArtifact.flatMap(artifact -> project.getProviders()
-            .of(UserdevConfigValueSource.class, spec -> spec.getParameters().getUserdevJar().set(artifact)));
+                .of(UserdevConfigValueSource.class, spec -> spec.getParameters().getUserdevJar().set(artifact)));
         this.rawConfiguration = metadata;
         this.universal = project.getConfigurations()
-            .detachedConfiguration(
-                project.getDependencies().create("com.cleanroommc:cleanroom:" + version + ":universal")
-            );
+                .detachedConfiguration(project.getDependencies()
+                                .create("com.cleanroommc:cleanroom:" + version + ":universal"));
         this.universal.setTransitive(false);
     }
 
@@ -123,10 +113,6 @@ public final class UserdevDependency implements ProviderConvertible<ExternalModu
 
     public Provider<String> getMinecraftVersion() {
         return this.config.map(UserdevConfig::minecraftVersion);
-    }
-
-    public Provider<String> getLoaderVersion() {
-        return this.config.map(UserdevConfig::loaderVersion);
     }
 
     public Provider<String> getMcpToSrgPath() {

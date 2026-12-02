@@ -47,10 +47,8 @@ public final class Execs {
             action.execute(spec);
         });
         if (result.getExitValue() != 0) {
-            throw new GradleException(
-                "Tool exited with code " + result.getExitValue() + ':' + System.lineSeparator() +
-                    output.toString(StandardCharsets.UTF_8)
-            );
+            throw new GradleException("Tool exited with code " + result.getExitValue() + ':' + System.lineSeparator()
+                            + output.toString(StandardCharsets.UTF_8));
         }
     }
 
@@ -65,9 +63,8 @@ public final class Execs {
      * @param libraries the jars the renamer resolves inherited names against
      * @param flags extra renamer options
      */
-    public static void rename(
-        ExecOperations operations, FileCollection classpath, File input, List<File> mappings, File output,
-        Iterable<File> libraries, String... flags) {
+    public static void rename(ExecOperations operations, FileCollection classpath, File input, List<File> mappings,
+            File output, Iterable<File> libraries, String... flags) {
         var arguments = new ArrayList<>(List.of("--input", input.getAbsolutePath()));
         for (var mapping : mappings) {
             arguments.add("--map");

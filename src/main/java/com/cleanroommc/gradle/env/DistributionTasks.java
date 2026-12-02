@@ -28,14 +28,15 @@ import com.cleanroommc.gradle.api.task.sas.CheckSAS;
 import com.cleanroommc.gradle.api.task.sas.StripSideOnlyJar;
 import com.cleanroommc.gradle.api.userdev.StripHiddenFromUserdev;
 import com.cleanroommc.gradle.api.userdev.UserdevAttributes;
+import com.cleanroommc.gradle.api.util.Configurations;
 import com.cleanroommc.gradle.api.util.Natives;
-import com.cleanroommc.gradle.api.util.Objects;
+import com.cleanroommc.gradle.api.util.ProjectCoordinates;
+import com.cleanroommc.gradle.api.util.Providers;
+import com.cleanroommc.gradle.api.util.Strings;
 import com.cleanroommc.gradle.api.util.dist.LibraryJson;
 import com.cleanroommc.gradle.api.util.dist.MinecraftPackages;
 import com.cleanroommc.gradle.api.util.dist.NativeJars;
 import com.cleanroommc.gradle.api.util.dist.ResolvedLibraries;
-import com.cleanroommc.gradle.api.util.lazy.ProjectCoordinates;
-import com.cleanroommc.gradle.api.util.lazy.Providers;
 import com.cleanroommc.launcherutils.Coordinate;
 import com.cleanroommc.launcherutils.version.Library;
 import com.cleanroommc.launcherutils.version.VersionJson;
@@ -124,25 +125,24 @@ public final class DistributionTasks {
     private final Provider<List<String>> runtimeModules;
     private final SoftwareComponent userdevComponent;
 
-    public DistributionTasks(
-        Project project, ProjectCoordinates coordinates, CachesExtension caches, MinecraftExtension minecraft,
-        LoaderExtension loader, PatchesExtension patches, VanillaTasks vanilla, McpMappings mappings, MCPTasks mcp,
-        IntermediateProcessor intermediates, SoftwareComponentFactory components) {
+    public DistributionTasks(Project project, ProjectCoordinates coordinates, CachesExtension caches,
+            MinecraftExtension minecraft, LoaderExtension loader, PatchesExtension patches, VanillaTasks vanilla,
+            McpMappings mappings, MCPTasks mcp, IntermediateProcessor intermediates,
+            SoftwareComponentFactory components) {
         var layout = project.getLayout();
         var providers = project.getProviders();
         var group = coordinates.getGroup();
         var version = coordinates.getVersion();
         var minecraftVersion = vanilla.minecraftVersion;
-        var universal = group.zip(
-            version, (id, number) -> Coordinate.of(id, ARTIFACT_ID, number).withClassifier("universal")
-        );
+        var universal = group.zip(version,
+                (id, number) -> Coordinate.of(id, ARTIFACT_ID, number).withClassifier("universal"));
         var titleProperty = "Cleanroom";
         var vendorProperty = "CleanroomMC";
         var timestampProperty = providers.environmentVariable("SOURCE_DATE_EPOCH")
-            .map(Long::parseLong)
-            .map(epoch -> OffsetDateTime.ofInstant(Instant.ofEpochSecond(epoch), ZoneOffset.UTC)
-                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssZ")))
-            .orElse("1970-01-01T00:00:00+0000");
+                .map(Long::parseLong)
+                .map(epoch -> OffsetDateTime.ofInstant(Instant.ofEpochSecond(epoch), ZoneOffset.UTC)
+                        .format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssZ")))
+                .orElse("1970-01-01T00:00:00+0000");
 
         var javaExtension = project.getExtensions().getByType(JavaPluginExtension.class);
         var targetJavaMajor = Providers.targetJavaMajor(project);
@@ -155,60 +155,36 @@ public final class DistributionTasks {
         // Registered by CleanroomTasks: the source patch set a mod workspace rebuilds Minecraft's sources from
         var minecraftPatches = patches.getPatchDev().named("minecraft").flatMap(PatchDevEnvironment::getPatches);
 
-        var installerBase = Objects.config(
-            project, "installerBase", "The Cleanroom Installer runtime that installerJar re-packages."
-        );
+        var installerBase = Configurations.resolvable(project, "installerBase",
+                "The Cleanroom Installer runtime that installerJar re-packages.");
         installerBase.configure(config -> config.setTransitive(false));
         project.getDependencies()
-            .addProvider(
-                installerBase.getName(),
-                loader.getInstallerVersion().map(installerVersion -> "com.cleanroommc:installer:" + installerVersion)
-            );
+                .addProvider(installerBase.getName(),
+                        loader.getInstallerVersion()
+                                .map(installerVersion -> "com.cleanroommc:installer:" + installerVersion));
 
         var runtimeClasspath = project.getConfigurations().named(JavaPlugin.RUNTIME_CLASSPATH_CONFIGURATION_NAME);
-        var distributionLibraries = Objects.config(
-            project, "distributionLibraries",
-            "Resolved classpath and native libraries shared by all Cleanroom distributions."
-        );
+        var distributionLibraries = Configurations.resolvable(project, "distributionLibraries",
+                "Resolved classpath and native libraries shared by all Cleanroom distributions.");
         distributionLibraries.configure(config -> {
-            config.extendsFrom(
-                runtimeClasspath.get(), project.getConfigurations().getByName(Natives.ALL_CONFIGURATION_NAME)
-            );
+            config.extendsFrom(runtimeClasspath.get(),
+                    project.getConfigurations().getByName(Natives.ALL_CONFIGURATION_NAME));
             config.exclude(Map.of("group", VanillaTasks.LWJGL2_GROUP));
-            config.withDependencies(dependencies -> VanillaTasks.addDistributionLibraries(
-                project.getDependencyFactory(), dependencies, minecraft.getVersionMeta().get()
-            ));
-            config.attributes(attributes -> {
-                attributes.attribute(
-                    Usage.USAGE_ATTRIBUTE, project.getObjects().named(Usage.class, Usage.JAVA_RUNTIME)
-                );
-                attributes.attribute(
-                    Category.CATEGORY_ATTRIBUTE, project.getObjects().named(Category.class, Category.LIBRARY)
-                );
-                attributes.attribute(
-                    LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE,
-                    project.getObjects().named(LibraryElements.class, LibraryElements.JAR)
-                );
-            });
+            config.withDependencies(dependencies -> VanillaTasks.addDistributionLibraries(project.getDependencyFactory(),
+                    dependencies, minecraft.getVersionMeta().get()));
+            config.attributes(attributes -> Configurations.javaRuntimeJar(project.getObjects(), attributes));
         });
         var nativeJars = Natives.jars(project);
-        var distributionLibraryArtifacts = ResolvedLibraries.artifacts(
-            project.getObjects(), distributionLibraries, resolvedRepositoryUrls
-        );
+        var distributionLibraryArtifacts = ResolvedLibraries.artifacts(project.getObjects(), distributionLibraries,
+                resolvedRepositoryUrls);
 
-        var selectedDistributionVersions = providers.provider(() -> VanillaTasks.selectedVersions(
-            distributionLibraries.get()
-        ));
-        var distributionNatives = Objects.config(
-            project, "distributionNatives",
-            "Vanilla libraries extracted as natives by Cleanroom distributions, for every platform."
-        );
+        var selectedDistributionVersions = providers.provider(() -> VanillaTasks.selectedVersions(distributionLibraries.get()));
+        var distributionNatives = Configurations.resolvable(project, "distributionNatives",
+                "Vanilla libraries extracted as natives by Cleanroom distributions, for every platform.");
         distributionNatives.configure(config -> {
             config.setTransitive(false);
-            config.withDependencies(dependencies -> VanillaTasks.addDistributionNatives(
-                project.getDependencyFactory(), dependencies, minecraft.getVersionMeta().get(),
-                selectedDistributionVersions.get()
-            ));
+            config.withDependencies(dependencies -> VanillaTasks.addDistributionNatives(project.getDependencyFactory(),
+                    dependencies, minecraft.getVersionMeta().get(), selectedDistributionVersions.get()));
         });
         var manifestUrls = minecraft.getVersionMeta().map(meta -> {
             var urls = new HashMap<String, String>();
@@ -224,25 +200,19 @@ public final class DistributionTasks {
             }
             return urls;
         });
-        var distributionNativeArtifacts = ResolvedLibraries.artifacts(
-            project.getObjects(), distributionNatives, resolvedRepositoryUrls
-        );
-        var universalUrl = universalRepositoryUrl(project).zip(
-            universal, (url, coordinate) -> LibraryJson.trailingSlash(url) + coordinate.path()
-        );
+        var distributionNativeArtifacts = ResolvedLibraries.artifacts(project.getObjects(), distributionNatives,
+                resolvedRepositoryUrls);
+        var universalUrl = universalRepositoryUrl(project).zip(universal,
+                (url, coordinate) -> Strings.trailingSlash(url) + coordinate.path());
 
-        this.writeMcp2Srg = mappings.write(
-            project, caches, "writeMcp2Srg", WriteMappings.Direction.MCP_TO_SRG, UserdevConfig.MCP2SRG
-        );
-        this.writeObf2SrgTsrg = mappings.write(
-            project, caches, "writeObf2SrgTsrg", WriteMappings.Direction.OBF_TO_SRG, "obf2srg.tsrg"
-        );
-        this.reobfJar = Tasks.register(
-            project, "reobfJar", RenameJar.class, project.getExtensions().getByType(RenamerExtension.class)
-        );
-        this.reobfMinecraftJar = Tasks.register(
-            project, "reobfMinecraftJar", RenameJar.class, project.getExtensions().getByType(RenamerExtension.class)
-        );
+        this.writeMcp2Srg = mappings.write(project, caches, "writeMcp2Srg", WriteMappings.Direction.MCP_TO_SRG,
+                UserdevConfig.MCP2SRG);
+        this.writeObf2SrgTsrg = mappings.write(project, caches, "writeObf2SrgTsrg", WriteMappings.Direction.OBF_TO_SRG,
+                "obf2srg.tsrg");
+        this.reobfJar = Tasks.register(project, "reobfJar", RenameJar.class,
+                project.getExtensions().getByType(RenamerExtension.class));
+        this.reobfMinecraftJar = Tasks.register(project, "reobfMinecraftJar", RenameJar.class,
+                project.getExtensions().getByType(RenamerExtension.class));
         this.stripClientMinecraftJar = Tasks.register(project, "stripClientMinecraftJar", StripSideOnlyJar.class);
         this.stripServerMinecraftJar = Tasks.register(project, "stripServerMinecraftJar", StripSideOnlyJar.class);
         this.genBinPatches = Tasks.register(project, "genBinPatches", GenerateBinPatches.class);
@@ -265,16 +235,12 @@ public final class DistributionTasks {
         var obfToSrg = this.writeObf2SrgTsrg.flatMap(WriteMappings::getOutput);
         var vanillaFiles = MinecraftPackages.files(obfToSrg);
         Tasks.group("build", this.reobfJar);
-        Tasks.group(
-            GROUP_NAME, this.universalJar, this.userdevJar, this.userdevSourcesJar, this.sourcesJar, this.javadocJar,
-            this.publishMmcPackZip, this.installerJar
-        );
+        Tasks.group(GROUP_NAME, this.universalJar, this.userdevJar, this.userdevSourcesJar, this.sourcesJar,
+                this.javadocJar, this.publishMmcPackZip, this.installerJar);
         project.getTasks()
-            .named("assemble")
-            .configure(task -> task.dependsOn(
-                this.universalJar, this.userdevJar, this.userdevSourcesJar, this.sourcesJar, this.javadocJar,
-                this.publishMmcPackZip, this.installerJar
-            ));
+                .named("assemble")
+                .configure(task -> task.dependsOn(this.universalJar, this.userdevJar, this.userdevSourcesJar,
+                        this.sourcesJar, this.javadocJar, this.publishMmcPackZip, this.installerJar));
 
         this.reobfJar.configure(task -> {
             task.getInput().set(jarTask.flatMap(Jar::getArchiveFile));
@@ -286,10 +252,8 @@ public final class DistributionTasks {
             // The loader classes are renamed along with Minecraft and ship that way. Coremods match obfuscated
             // descriptors in them, and the runtime remapper only resolves an inherited name through obfuscated
             // parents.
-            task.setDescription(
-                "Renames the SRG named jar back to obfuscated names, for the universal jar and " +
-                    "binpatch generation."
-            );
+            task.setDescription("Renames the SRG named jar back to obfuscated names, for the universal jar and "
+                            + "binpatch generation.");
             task.getInput().set(this.reobfJar.flatMap(RenameJar::getOutput));
             task.getMap().setFrom(this.writeObf2SrgTsrg.flatMap(WriteMappings::getOutput));
             task.getReverse().set(true);
@@ -299,10 +263,8 @@ public final class DistributionTasks {
         var notchMinecraftJar = Tasks.register(project, "notchMinecraftJar", Jar.class);
         notchMinecraftJar.configure(task -> {
             task.setDescription("Assembles the Minecraft classes of the obfuscated jar, for binpatch generation.");
-            task.from(
-                archives.zipTree(this.reobfMinecraftJar.flatMap(RenameJar::getOutput)),
-                spec -> spec.include(OBFUSCATED_CLASSES, Meta.MINECRAFT_PACKAGE_PATH + "**")
-            );
+            task.from(archives.zipTree(this.reobfMinecraftJar.flatMap(RenameJar::getOutput)),
+                    spec -> spec.include(OBFUSCATED_CLASSES, Meta.MINECRAFT_PACKAGE_PATH + "**"));
             task.getDestinationDirectory().set(caches.getLocalDirectory().dir("dist/reobf"));
             task.getArchiveFileName().set("minecraft-notch.jar");
         });
@@ -329,9 +291,8 @@ public final class DistributionTasks {
             task.getBinpatches().set(caches.getLocalDirectory().file("binpatches/" + UserdevConfig.BINPATCHES));
         });
         this.universalJar.configure(task -> {
-            task.setDescription(
-                "Assembles the Cleanroom universal jar (reobfuscated classes, binpatches and deobf data)."
-            );
+            task.setDescription("Assembles the Cleanroom universal jar (reobfuscated classes, binpatches and deobf "
+                            + "data).");
 
             task.getArchiveBaseName().set(ARTIFACT_ID);
             task.getArchiveVersion().set(version);
@@ -339,21 +300,13 @@ public final class DistributionTasks {
             task.setIncludeEmptyDirs(false);
             task.getInputs().property("manifestTimestamp", timestampProperty);
 
-            task.from(
-                archives.zipTree(this.reobfMinecraftJar.flatMap(RenameJar::getOutput)),
-                spec -> spec.exclude(OBFUSCATED_CLASSES).exclude(vanillaFiles)
-            );
-            task.from(
-                layout.getProjectDirectory(),
-                spec -> spec.include(
-                    "CREDITS.txt", "LICENSE.txt", "LICENSE", "CHANGELOG.md", "LICENSE-Paulscode IBXM Library.txt",
-                    "LICENSE-Paulscode SoundSystem CodecIBXM.txt"
-                )
-            );
-            task.from(
-                this.writeObf2SrgTsrg.flatMap(WriteMappings::getOutput),
-                spec -> spec.rename(name -> "deobf_data-" + minecraftVersion.get() + ".tsrg")
-            );
+            task.from(archives.zipTree(this.reobfMinecraftJar.flatMap(RenameJar::getOutput)),
+                    spec -> spec.exclude(OBFUSCATED_CLASSES).exclude(vanillaFiles));
+            task.from(layout.getProjectDirectory(),
+                    spec -> spec.include("CREDITS.txt", "LICENSE.txt", "LICENSE", "CHANGELOG.md",
+                            "LICENSE-Paulscode IBXM Library.txt", "LICENSE-Paulscode SoundSystem CodecIBXM.txt"));
+            task.from(this.writeObf2SrgTsrg.flatMap(WriteMappings::getOutput),
+                    spec -> spec.rename(name -> "deobf_data-" + minecraftVersion.get() + ".tsrg"));
             task.from(this.genBinPatches.flatMap(GenerateBinPatches::getBinpatches));
 
             var forgeVersion = loader.getForgeVersion();
@@ -381,9 +334,8 @@ public final class DistributionTasks {
 
         var hiddenAnnotation = loader.getHiddenAnnotation();
         stripHiddenSources.configure(task -> {
-            task.setDescription(
-                "Copies the sources without what they hide from mods, for the sources and Javadoc jars."
-            );
+            task.setDescription("Copies the sources without what they hide from mods, for the sources and Javadoc "
+                            + "jars.");
             task.from(mainSourceSet.map(SourceSet::getAllJava));
             task.into(caches.getLocalDirectory().dir("dist/stripped-sources"));
             task.getInputs().property("hiddenAnnotation", hiddenAnnotation);
@@ -412,9 +364,9 @@ public final class DistributionTasks {
 
             task.getCleanroomVersion().set(version);
             task.getForgeVersion().set(loader.getForgeVersion());
-            task.getMcpConfig().set(mappings.mcpConfig.map(Objects::notation));
-            task.getMcpMappings().set(mappings.mcpMappings.map(Objects::fullNotation));
-            task.getInitialPatches().set(mcp.initialPatches.map(Objects::fullNotation));
+            task.getMcpConfig().set(mappings.mcpConfig.map(Configurations::notation));
+            task.getMcpMappings().set(mappings.mcpMappings.map(Configurations::fullNotation));
+            task.getInitialPatches().set(mcp.initialPatches.map(Configurations::fullNotation));
             task.getTools().set(ToolConfigs.sourceToolNotations(project));
             // Read out of the universal jar, which is the only artifact that ships them
             task.getBinpatches().set(UserdevConfig.BINPATCHES);
@@ -423,13 +375,12 @@ public final class DistributionTasks {
             task.getSrg2Mcp().set(UserdevConfig.meta(UserdevConfig.SRG2MCP));
             task.getMcp2Srg().set(UserdevConfig.meta(UserdevConfig.MCP2SRG));
             task.getAccessTransformers()
-                .set(
-                    loader.getAccessTransformers()
-                        .getElements()
-                        .map(files -> files.stream()
-                            .map(file -> UserdevConfig.meta(UserdevConfig.ATS) + "/" + file.getAsFile().getName())
-                            .toList())
-                );
+                    .set(loader.getAccessTransformers()
+                                    .getElements()
+                                    .map(files -> files.stream()
+                                            .map(file -> UserdevConfig.meta(UserdevConfig.ATS) + "/"
+                                                    + file.getAsFile().getName())
+                                            .toList()));
             task.getSideAnnotationStrippers().set(UserdevConfig.meta(UserdevConfig.SAS));
             task.getPatches().set(UserdevConfig.meta(UserdevConfig.PATCHES));
             task.getClientUrl().set(minecraft.getVersionMeta().map(meta -> meta.download(VersionJson.CLIENT).url()));
@@ -453,14 +404,12 @@ public final class DistributionTasks {
             task.setIncludeEmptyDirs(false);
 
             // SRG-named
-            task.from(
-                archives.zipTree(this.reobfJar.flatMap(RenameJar::getOutput)), spec -> spec.exclude(vanillaFiles)
-            );
+            task.from(archives.zipTree(this.reobfJar.flatMap(RenameJar::getOutput)),
+                    spec -> spec.exclude(vanillaFiles));
 
             task.from(loader.getAccessTransformers(), spec -> spec.into(UserdevConfig.meta(UserdevConfig.ATS)));
-            BiConsumer<Object, String> meta = (source, name) -> task.from(
-                source, spec -> spec.into(UserdevConfig.META).rename(_ -> name)
-            );
+            BiConsumer<Object, String> meta = (source, name) -> task.from(source,
+                    spec -> spec.into(UserdevConfig.META).rename(_ -> name));
             meta.accept(mcp.checkSAS.flatMap(CheckSAS::getOutput), UserdevConfig.SAS);
             task.from(minecraftPatches, spec -> spec.into(UserdevConfig.meta(UserdevConfig.PATCHES)));
             meta.accept(mappings.writeSrg2Mcp.flatMap(WriteMappings::getOutput), UserdevConfig.SRG2MCP);
@@ -471,10 +420,8 @@ public final class DistributionTasks {
             meta.accept(mappings.methodMappings, UserdevConfig.METHODS);
             meta.accept(mappings.fieldMappings, UserdevConfig.FIELDS);
             meta.accept(mappings.parameterMappings, UserdevConfig.PARAMS);
-            task.from(
-                mcp.extractInitialPatches.map(Copy::getDestinationDir),
-                spec -> spec.into(UserdevConfig.meta(UserdevConfig.INITIAL_PATCHES))
-            );
+            task.from(mcp.extractInitialPatches.map(Copy::getDestinationDir),
+                    spec -> spec.into(UserdevConfig.meta(UserdevConfig.INITIAL_PATCHES)));
             task.from(mainSourceSet.map(SourceSet::getAllJava), spec -> {
                 spec.exclude(vanillaFiles);
                 spec.into(UserdevConfig.meta(UserdevConfig.LOADER_SOURCES));
@@ -509,16 +456,15 @@ public final class DistributionTasks {
             // Library files arrive as plain values, so the jars of project and included build dependencies need this edge to get built
             task.dependsOn(distributionLibraries);
             task.getInheritedLibraries()
-                .set(
-                    minecraft.getVersionMeta()
-                        .map(meta -> meta.libraries().stream().map(Library::name).collect(Collectors.toSet()))
-                );
+                    .set(minecraft.getVersionMeta()
+                                    .map(meta -> meta.libraries()
+                                            .stream()
+                                            .map(Library::name)
+                                            .collect(Collectors.toSet())));
             task.getMinecraftExcludeRules().set(distributionLibraries.map(ResolvedLibraries::excludeRules));
             task.getArchiveFile()
-                .set(
-                    layout.getBuildDirectory()
-                        .file(version.map(number -> "libs/" + ARTIFACT_ID + "-" + number + ".zip"))
-                );
+                    .set(layout.getBuildDirectory()
+                                    .file(version.map(number -> "libs/" + ARTIFACT_ID + "-" + number + ".zip")));
             task.getInstallerArchiveFile().set(caches.getLocalDirectory().file("dist/mmc-installer.zip"));
         });
         this.writeInstallProfile.configure(task -> {
@@ -558,51 +504,41 @@ public final class DistributionTasks {
             task.getArchiveClassifier().set("installer");
 
             var installerRuntime = installerBase.flatMap(config -> config.getIncoming()
-                .getArtifacts()
-                .getResolvedArtifacts()
-                .map(artifacts -> {
-                    if (artifacts.size() != 1) {
-                        throw new IllegalStateException(
-                            "Expected exactly one installer runtime jar on the " +
-                                "installerBase configuration, resolved " + artifacts.size() +
-                                ". Set cleanroom.loader.installerVersion to a published com.cleanroommc:installer release."
-                        );
-                    }
-                    return artifacts.iterator().next().getFile();
-                }));
-            task.from(
-                archives.zipTree(installerRuntime),
-                spec -> spec.exclude("META-INF/MANIFEST.MF", "META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")
-            );
+                    .getArtifacts()
+                    .getResolvedArtifacts()
+                    .map(artifacts -> {
+                        if (artifacts.size() != 1) {
+                            throw new IllegalStateException("Expected exactly one installer runtime jar on the "
+                                            + "installerBase configuration, resolved " + artifacts.size()
+                                            + ". Set cleanroom.loader.installerVersion to a published "
+                                            + "com.cleanroommc:installer release.");
+                        }
+                        return artifacts.iterator().next().getFile();
+                    }));
+            task.from(archives.zipTree(installerRuntime),
+                    spec -> spec.exclude("META-INF/MANIFEST.MF", "META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA"));
             task.from(this.writeInstallProfile.flatMap(WriteInstallProfile::getInstallProfile));
             task.from(this.writeInstallProfile.flatMap(WriteInstallProfile::getVersionJson));
-            task.from(
-                this.writeInstallProfile.flatMap(WriteInstallProfile::getEmbeddedLibraries),
-                spec -> spec.into("maven")
-            );
+            task.from(this.writeInstallProfile.flatMap(WriteInstallProfile::getEmbeddedLibraries),
+                    spec -> spec.into("maven"));
             task.from(this.universalJar.flatMap(Jar::getArchiveFile), spec -> {
-                spec.into(group.zip(version, (groupId, number) -> "maven/" + groupId.replace('.', '/') + "/" + ARTIFACT_ID + "/" + number));
+                spec.into(group.zip(version,
+                        (groupId, number) -> "maven/" + groupId.replace('.', '/') + "/" + ARTIFACT_ID + "/" + number));
                 spec.rename(_ -> universal.get().fileName());
             });
             task.from(this.publishMmcPackZip.flatMap(PublishMmcPackZip::getInstallerArchiveFile), spec -> {
                 spec.into("mmc");
                 spec.rename(_ -> "pack.zip");
             });
-            task.doFirst(
-                "configureManifest",
-                _ -> task.getManifest()
-                    .attributes(Map.of(
-                        "Main-Class", "com.cleanroommc.installer.Main", "Implementation-Version", version.get(),
-                        "Cleanroom-Version", version.get()
-                    ))
-            );
+            task.doFirst("configureManifest",
+                    _ -> task.getManifest()
+                            .attributes(Map.of("Main-Class", "com.cleanroommc.installer.Main", "Implementation-Version",
+                                    version.get(), "Cleanroom-Version", version.get())));
         });
 
         this.sourcesJar.configure(task -> {
-            task.setDescription(
-                "Packages the loader's own sources. Minecraft is left out, since a userdev " +
-                    "workspace decompiles it under its own MCP names."
-            );
+            task.setDescription("Packages the loader's own sources. Minecraft is left out, since a userdev "
+                            + "workspace decompiles it under its own MCP names.");
 
             task.getArchiveBaseName().set(ARTIFACT_ID);
             task.getArchiveVersion().set(version);
@@ -626,63 +562,61 @@ public final class DistributionTasks {
         });
 
         var runtimeRoot = runtimeClasspath.flatMap(config -> config.getIncoming()
-            .getResolutionResult()
-            .getRootComponent());
+                .getResolutionResult()
+                .getRootComponent());
         this.runtimeModules = ResolvedLibraries.modules(runtimeRoot)
-            .zip(
-                Natives.perPlatformOnly(project, runtimeRoot),
-                (modules, perPlatform) -> modules.stream()
-                    .filter(module -> !perPlatform.contains(module.substring(0, module.lastIndexOf(':'))))
-                    .toList()
-            );
+                .zip(Natives.perPlatformOnly(project, runtimeRoot),
+                        (modules, perPlatform) -> modules.stream()
+                                .filter(module -> !perPlatform.contains(module.substring(0, module.lastIndexOf(':'))))
+                                .toList());
         this.userdevComponent = registerVariants(project, minecraft, components, targetJavaMajor);
 
-        intermediates.discardAfterAll(
-            List.of(this.reobfMinecraftJar, this.userdevJar), this.reobfJar.flatMap(RenameJar::getOutput)
-        );
+        intermediates.discardAfterAll(List.of(this.reobfMinecraftJar, this.userdevJar),
+                this.reobfJar.flatMap(RenameJar::getOutput));
         intermediates.after(mcp.discardCheckSAS, this.userdevJar);
-        intermediates.discardAfterAll(
-            List.of(notchMinecraftJar, this.universalJar), this.reobfMinecraftJar.flatMap(RenameJar::getOutput)
-        );
-        intermediates.discardAfterAll(
-            List.of(this.stripClientMinecraftJar, this.stripServerMinecraftJar),
-            notchMinecraftJar.flatMap(Jar::getArchiveFile)
-        );
-        intermediates.discardAfter(
-            this.genBinPatches, this.stripClientMinecraftJar.flatMap(StripSideOnlyJar::getOutputJar),
-            this.stripServerMinecraftJar.flatMap(StripSideOnlyJar::getOutputJar)
-        );
+        intermediates.discardAfterAll(List.of(notchMinecraftJar, this.universalJar),
+                this.reobfMinecraftJar.flatMap(RenameJar::getOutput));
+        intermediates.discardAfterAll(List.of(this.stripClientMinecraftJar, this.stripServerMinecraftJar),
+                notchMinecraftJar.flatMap(Jar::getArchiveFile));
+        intermediates.discardAfter(this.genBinPatches,
+                this.stripClientMinecraftJar.flatMap(StripSideOnlyJar::getOutputJar),
+                this.stripServerMinecraftJar.flatMap(StripSideOnlyJar::getOutputJar));
     }
 
-    private static NamedDomainObjectProvider<Configuration> nativesVariant(
-        Project project, MinecraftExtension minecraft, Provider<Integer> targetJavaMajor, Platform platform) {
+    private static NamedDomainObjectProvider<Configuration> nativesVariant(Project project,
+            MinecraftExtension minecraft, Provider<Integer> targetJavaMajor, Platform platform) {
         var id = platform.id();
-        var suffix = UserDevTasks.camelCase(id);
+        var suffix = Strings.camelCase(id);
         var natives = project.getConfigurations().register("cleanroomUserdev" + suffix, configuration -> {
             configuration.setCanBeConsumed(false);
             configuration.setCanBeResolved(false);
             configuration.setDescription("Native libraries a userdev workspace on " + id + " resolves.");
-            configuration.getDependencies().addAllLater(
-                minecraft.getVersionMeta().map(meta -> {
-                    var dependencies = new ArrayList<Dependency>();
-                    Natives.addFor(project, dependencies, platform);
-                    VanillaTasks.addNativesFor(project.getDependencyFactory(), dependencies, meta, Map.of(), platform);
-                    ResolvedLibraries.removeExcluded(dependencies, project.getConfigurations().getByName(JavaPlugin.RUNTIME_CLASSPATH_CONFIGURATION_NAME));
-                    return dependencies;
-                })
-            );
+            configuration.getDependencies().addAllLater(minecraft.getVersionMeta().map(meta -> {
+                        var dependencies = new ArrayList<Dependency>();
+                        Natives.addFor(project, dependencies, platform);
+                        VanillaTasks.addNativesFor(project.getDependencyFactory(), dependencies, meta, Map.of(),
+                                platform);
+                        ResolvedLibraries.removeExcluded(dependencies,
+                                project.getConfigurations().getByName(JavaPlugin.RUNTIME_CLASSPATH_CONFIGURATION_NAME));
+                        return dependencies;
+                    }));
         });
         return project.getConfigurations().register("cleanroomUserdev" + suffix + "Elements", configuration -> {
-            userdevVariant(project, configuration, Usage.JAVA_RUNTIME, Category.LIBRARY, UserdevAttributes.NATIVES, targetJavaMajor);
-            configuration.getAttributes().attribute(OperatingSystemFamily.OPERATING_SYSTEM_ATTRIBUTE, project.getObjects().named(OperatingSystemFamily.class, platform.operatingSystem().id()));
-            configuration.getAttributes().attribute(MachineArchitecture.ARCHITECTURE_ATTRIBUTE, project.getObjects().named(MachineArchitecture.class, Natives.machineArchitecture(platform)));
+            userdevVariant(project, configuration, Usage.JAVA_RUNTIME, Category.LIBRARY, UserdevAttributes.NATIVES,
+                    targetJavaMajor);
+            configuration.getAttributes()
+                    .attribute(OperatingSystemFamily.OPERATING_SYSTEM_ATTRIBUTE,
+                            project.getObjects().named(OperatingSystemFamily.class, platform.operatingSystem().id()));
+            configuration.getAttributes()
+                    .attribute(MachineArchitecture.ARCHITECTURE_ATTRIBUTE,
+                            project.getObjects()
+                                    .named(MachineArchitecture.class, Natives.machineArchitecture(platform)));
             configuration.extendsFrom(natives.get());
         });
     }
 
-    private static void userdevVariant(
-        Project project, org.gradle.api.artifacts.Configuration configuration, String usage, String category,
-        String role, Provider<Integer> targetJavaMajor) {
+    private static void userdevVariant(Project project, org.gradle.api.artifacts.Configuration configuration,
+            String usage, String category, String role, Provider<Integer> targetJavaMajor) {
         configuration.setCanBeConsumed(true);
         configuration.setCanBeResolved(false);
         // LWJGL 2 only belongs to a production runtime. Published under every dependency, the exclude keeps
@@ -690,14 +624,12 @@ public final class DistributionTasks {
         configuration.exclude(Map.of("group", VanillaTasks.LWJGL2_GROUP));
         configuration.getAttributes().attribute(Usage.USAGE_ATTRIBUTE, project.getObjects().named(Usage.class, usage));
         configuration.getAttributes()
-            .attribute(Category.CATEGORY_ATTRIBUTE, project.getObjects().named(Category.class, category));
+                .attribute(Category.CATEGORY_ATTRIBUTE, project.getObjects().named(Category.class, category));
         configuration.getAttributes()
-            .attribute(
-                LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE,
-                project.getObjects().named(LibraryElements.class, LibraryElements.JAR)
-            );
+                .attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE,
+                        project.getObjects().named(LibraryElements.class, LibraryElements.JAR));
         configuration.getAttributes()
-            .attribute(Bundling.BUNDLING_ATTRIBUTE, project.getObjects().named(Bundling.class, Bundling.EXTERNAL));
+                .attribute(Bundling.BUNDLING_ATTRIBUTE, project.getObjects().named(Bundling.class, Bundling.EXTERNAL));
         configuration.getAttributes().attributeProvider(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, targetJavaMajor);
         configuration.getAttributes().attribute(UserdevAttributes.ROLE, role);
     }
@@ -713,9 +645,14 @@ public final class DistributionTasks {
     private static Provider<String> universalRepositoryUrl(Project project) {
         return project.getProviders().provider(() -> {
             var publishing = project.getExtensions().getByType(PublishingExtension.class);
-            var urls = publishing.getRepositories().withType(MavenArtifactRepository.class).stream().map(repository -> LibraryJson.trailingSlash(repository.getUrl().toString())).collect(Collectors.toSet());
+            var urls = publishing.getRepositories()
+                    .withType(MavenArtifactRepository.class)
+                    .stream()
+                    .map(repository -> Strings.trailingSlash(repository.getUrl().toString()))
+                    .collect(Collectors.toSet());
             if (urls.size() != 1) {
-                throw new GradleException("Cleanroom distribution requires exactly one Maven publication repository; found " + urls);
+                throw new GradleException("Cleanroom distribution requires exactly one Maven publication repository; "
+                                + "found " + urls);
             }
             return urls.iterator().next();
         });
@@ -728,7 +665,8 @@ public final class DistributionTasks {
         publishing.getPublications().register(PUBLICATION, MavenPublication.class, publication -> {
             publication.setArtifactId(ARTIFACT_ID);
             publication.setVersion(version.get());
-            publication.artifact(this.publishMmcPackZip.flatMap(PublishMmcPackZip::getArchiveFile), artifact -> artifact.setExtension("zip"));
+            publication.artifact(this.publishMmcPackZip.flatMap(PublishMmcPackZip::getArchiveFile),
+                    artifact -> artifact.setExtension("zip"));
             publication.artifact(this.universalJar);
             publication.artifact(this.sourcesJar);
             publication.artifact(this.javadocJar);
@@ -754,7 +692,8 @@ public final class DistributionTasks {
                 if (!(task instanceof PublishToMavenRepository publish) || task.getProject() != project) {
                     continue;
                 }
-                if (PUBLICATION.equals(publish.getPublication().getName()) && !LibraryJson.isLocalRepository(publish.getRepository().getUrl().toString())) {
+                if (PUBLICATION.equals(publish.getPublication().getName())
+                        && !LibraryJson.isLocalRepository(publish.getRepository().getUrl().toString())) {
                     mmcPackZip.configure(pack -> pack.getEmbedUniversalJar().set(false));
                 }
             }
@@ -771,9 +710,8 @@ public final class DistributionTasks {
         });
     }
 
-    private SoftwareComponent registerVariants(
-        Project project, MinecraftExtension minecraft, SoftwareComponentFactory components,
-        Provider<Integer> targetJavaMajor) {
+    private SoftwareComponent registerVariants(Project project, MinecraftExtension minecraft,
+            SoftwareComponentFactory components, Provider<Integer> targetJavaMajor) {
         var configurations = project.getConfigurations();
         var javaApiElements = configurations.named(JavaPlugin.API_ELEMENTS_CONFIGURATION_NAME);
         var javaRuntimeElements = configurations.named(JavaPlugin.RUNTIME_ELEMENTS_CONFIGURATION_NAME);
@@ -782,27 +720,35 @@ public final class DistributionTasks {
             configuration.setCanBeConsumed(false);
             configuration.setCanBeResolved(false);
             configuration.setDescription("Vanilla libraries the published userdev module depends on.");
-            configuration.getDependencies().addAllLater(
-                minecraft.getVersionMeta().map(meta -> {
-                    var dependencies = new ArrayList<Dependency>();
-                    VanillaTasks.addDistributionLibraries(project.getDependencyFactory(), dependencies, meta);
-                    ResolvedLibraries.removeExcluded(dependencies, configurations.getByName(JavaPlugin.RUNTIME_CLASSPATH_CONFIGURATION_NAME));
-                    return dependencies;
-                })
-            );
+            configuration.getDependencies().addAllLater(minecraft.getVersionMeta().map(meta -> {
+                        var dependencies = new ArrayList<Dependency>();
+                        VanillaTasks.addDistributionLibraries(project.getDependencyFactory(), dependencies, meta);
+                        ResolvedLibraries.removeExcluded(dependencies,
+                                configurations.getByName(JavaPlugin.RUNTIME_CLASSPATH_CONFIGURATION_NAME));
+                        return dependencies;
+                    }));
         });
 
         var apiElements = configurations.register("cleanroomUserdevApiElements", configuration -> {
-            userdevVariant(project, configuration, Usage.JAVA_API, Category.LIBRARY, UserdevAttributes.CLASSES, targetJavaMajor);
+            userdevVariant(project, configuration, Usage.JAVA_API, Category.LIBRARY, UserdevAttributes.CLASSES,
+                    targetJavaMajor);
             configuration.extendsFrom(javaApiElements.get(), minecraftLibraries.get());
         });
         var runtimeElements = configurations.register("cleanroomUserdevRuntimeElements", configuration -> {
-            userdevVariant(project, configuration, Usage.JAVA_RUNTIME, Category.LIBRARY, UserdevAttributes.CLASSES, targetJavaMajor);
+            userdevVariant(project, configuration, Usage.JAVA_RUNTIME, Category.LIBRARY, UserdevAttributes.CLASSES,
+                    targetJavaMajor);
             configuration.extendsFrom(minecraftLibraries.get());
             // The project's runtime is copied rather than extended. It carries LWJGL 2 through the vanilla
             // libraries, and an inherited dependency cannot be dropped.
-            configuration.getDependencies().addAllLater(project.provider(() -> javaRuntimeElements.get().getAllDependencies().stream().filter(dependency -> !VanillaTasks.LWJGL2_GROUP.equals(dependency.getGroup())).toList()));
-            configuration.getDependencyConstraints().addAllLater(project.provider(() -> List.copyOf(javaRuntimeElements.get().getAllDependencyConstraints())));
+            configuration.getDependencies()
+                    .addAllLater(project.provider(() -> javaRuntimeElements.get()
+                            .getAllDependencies()
+                            .stream()
+                            .filter(dependency -> !VanillaTasks.LWJGL2_GROUP.equals(dependency.getGroup()))
+                            .toList()));
+            configuration.getDependencyConstraints()
+                    .addAllLater(project.provider(() -> List.copyOf(javaRuntimeElements.get()
+                                    .getAllDependencyConstraints())));
             project.afterEvaluate(evaluated -> {
                 for (var parent : javaRuntimeElements.get().getHierarchy()) {
                     for (var rule : parent.getExcludeRules()) {
@@ -819,24 +765,19 @@ public final class DistributionTasks {
             });
         });
         var sourcesElements = configurations.register("cleanroomUserdevSourcesElements", configuration -> {
-            userdevVariant(project, configuration, Usage.JAVA_RUNTIME, Category.DOCUMENTATION, UserdevAttributes.SOURCES, targetJavaMajor);
-            configuration.getAttributes().attribute(DocsType.DOCS_TYPE_ATTRIBUTE, project.getObjects().named(DocsType.class, DocsType.SOURCES));
+            userdevVariant(project, configuration, Usage.JAVA_RUNTIME, Category.DOCUMENTATION,
+                    UserdevAttributes.SOURCES, targetJavaMajor);
+            configuration.getAttributes()
+                    .attribute(DocsType.DOCS_TYPE_ATTRIBUTE,
+                            project.getObjects().named(DocsType.class, DocsType.SOURCES));
             configuration.extendsFrom(minecraftLibraries.get());
         });
-        var clientExtraElements = configurations.register(
-            "cleanroomUserdevClientExtraElements",
-            configuration -> userdevVariant(
-                project, configuration, Usage.JAVA_RUNTIME, Category.LIBRARY, UserdevAttributes.CLIENT_EXTRA,
-                targetJavaMajor
-            )
-        );
-        var serverExtraElements = configurations.register(
-            "cleanroomUserdevServerExtraElements",
-            configuration -> userdevVariant(
-                project, configuration, Usage.JAVA_RUNTIME, Category.LIBRARY, UserdevAttributes.SERVER_EXTRA,
-                targetJavaMajor
-            )
-        );
+        var clientExtraElements = configurations.register("cleanroomUserdevClientExtraElements",
+                configuration -> userdevVariant(project, configuration, Usage.JAVA_RUNTIME, Category.LIBRARY,
+                        UserdevAttributes.CLIENT_EXTRA, targetJavaMajor));
+        var serverExtraElements = configurations.register("cleanroomUserdevServerExtraElements",
+                configuration -> userdevVariant(project, configuration, Usage.JAVA_RUNTIME, Category.LIBRARY,
+                        UserdevAttributes.SERVER_EXTRA, targetJavaMajor));
 
         var rawArtifact = project.getArtifacts().add(apiElements.getName(), this.userdevJar);
         for (var elements : List.of(runtimeElements, sourcesElements, clientExtraElements, serverExtraElements)) {
@@ -851,10 +792,8 @@ public final class DistributionTasks {
         userdev.addVariantsFromConfiguration(clientExtraElements.get(), ConfigurationVariantDetails::mapToOptional);
         userdev.addVariantsFromConfiguration(serverExtraElements.get(), ConfigurationVariantDetails::mapToOptional);
         for (var platform : Natives.NATIVE_PLATFORMS) {
-            userdev.addVariantsFromConfiguration(
-                nativesVariant(project, minecraft, targetJavaMajor, platform).get(),
-                ConfigurationVariantDetails::mapToOptional
-            );
+            userdev.addVariantsFromConfiguration(nativesVariant(project, minecraft, targetJavaMajor, platform).get(),
+                    ConfigurationVariantDetails::mapToOptional);
         }
         return userdev;
     }

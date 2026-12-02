@@ -55,15 +55,18 @@ public final class Natives {
     /**
      * The platforms native jars are published for. Every other platform runs on its {@link #canonical(Platform)}.
      */
-    public static final List<Platform> NATIVE_PLATFORMS = List.of(
-        Platform.of(OperatingSystem.WINDOWS, Architecture.X64), Platform.of(OperatingSystem.WINDOWS, Architecture.X86),
-        Platform.of(OperatingSystem.WINDOWS, Architecture.ARM64), Platform.of(OperatingSystem.LINUX, Architecture.X64),
-        Platform.of(OperatingSystem.LINUX, Architecture.ARM64), Platform.of(OperatingSystem.LINUX, Architecture.ARM32),
-        Platform.of(OperatingSystem.LINUX, Architecture.PPC64LE),
-        Platform.of(OperatingSystem.LINUX, Architecture.RISCV64), Platform.of(OperatingSystem.MAC_OS, Architecture.X64),
-        Platform.of(OperatingSystem.MAC_OS, Architecture.ARM64),
-        Platform.of(OperatingSystem.FREE_BSD, Architecture.X64)
-    );
+    public static final List<Platform> NATIVE_PLATFORMS = List.of(Platform.of(OperatingSystem.WINDOWS,
+                    Architecture.X64),
+            Platform.of(OperatingSystem.WINDOWS, Architecture.X86),
+            Platform.of(OperatingSystem.WINDOWS, Architecture.ARM64),
+            Platform.of(OperatingSystem.LINUX, Architecture.X64),
+            Platform.of(OperatingSystem.LINUX, Architecture.ARM64),
+            Platform.of(OperatingSystem.LINUX, Architecture.ARM32),
+            Platform.of(OperatingSystem.LINUX, Architecture.PPC64LE),
+            Platform.of(OperatingSystem.LINUX, Architecture.RISCV64),
+            Platform.of(OperatingSystem.MAC_OS, Architecture.X64),
+            Platform.of(OperatingSystem.MAC_OS, Architecture.ARM64),
+            Platform.of(OperatingSystem.FREE_BSD, Architecture.X64));
     public static final List<String> PLATFORMS = NATIVE_PLATFORMS.stream().map(Platform::id).toList();
 
     private Natives() { }
@@ -94,8 +97,10 @@ public final class Natives {
         });
         // runtimeElements deliberately stays free of natives
         project.getPlugins().withType(JavaPlugin.class, _ -> {
-            configurations.named(JavaPlugin.RUNTIME_CLASSPATH_CONFIGURATION_NAME).configure(config -> config.extendsFrom(current.get()));
-            configurations.named(JavaPlugin.TEST_RUNTIME_CLASSPATH_CONFIGURATION_NAME).configure(config -> config.extendsFrom(current.get()));
+            configurations.named(JavaPlugin.RUNTIME_CLASSPATH_CONFIGURATION_NAME)
+                    .configure(config -> config.extendsFrom(current.get()));
+            configurations.named(JavaPlugin.TEST_RUNTIME_CLASSPATH_CONFIGURATION_NAME)
+                    .configure(config -> config.extendsFrom(current.get()));
         });
     }
 
@@ -119,9 +124,8 @@ public final class Natives {
                         var key = NativeJars.key(dependency.getGroup(), dependency.getName(), classifier);
                         var previous = platforms.put(key, platform);
                         if (previous != null && !previous.equals(platform)) {
-                            throw new InvalidUserDataException(
-                                key + " is mapped to both " + previous + " and " + platform + " in cleanroom.natives"
-                            );
+                            throw new InvalidUserDataException(key + " is mapped to both " + previous + " and "
+                                            + platform + " in cleanroom.natives");
                         }
                     });
                 }
@@ -147,8 +151,8 @@ public final class Natives {
                 }
             }
             for (var dependency : project.getConfigurations()
-                .getByName(JavaPlugin.RUNTIME_CLASSPATH_CONFIGURATION_NAME)
-                .getAllDependencies()) {
+                    .getByName(JavaPlugin.RUNTIME_CLASSPATH_CONFIGURATION_NAME)
+                    .getAllDependencies()) {
                 if (dependency instanceof ExternalModuleDependency external && external.getArtifacts().isEmpty()) {
                     families.remove(external.getGroup() + ":" + external.getName());
                 }
@@ -164,7 +168,12 @@ public final class Natives {
                 if (!seen.add(current)) {
                     continue;
                 }
-                if (current.getId() instanceof ModuleComponentIdentifier id && families.contains(id.getGroup() + ":" + id.getModule()) && current.getDependents().stream().filter(edge -> !edge.isConstraint()).allMatch(edge -> edge.getFrom().equals(component))) {
+                if (current.getId() instanceof ModuleComponentIdentifier id
+                        && families.contains(id.getGroup() + ":" + id.getModule())
+                        && current.getDependents()
+                                .stream()
+                                .filter(edge -> !edge.isConstraint())
+                                .allMatch(edge -> edge.getFrom().equals(component))) {
                     only.add(id.getGroup() + ":" + id.getModule());
                 }
                 for (var dependency : current.getDependencies()) {
@@ -194,11 +203,10 @@ public final class Natives {
             for (var dependency : project.getConfigurations().getByName(family.getName()).getAllDependencies()) {
                 var module = dependency.getGroup() + ":" + dependency.getName();
                 if (bootLibraries.contains(module)) {
-                    throw new InvalidUserDataException(
-                        module + " is a boot library, but cleanroom.natives." + family.getName() + " maps no jar for " +
-                            missing + ". Cleanroom's library loader refuses to start where a boot library has no jar," +
-                            " so map every platform or remove it from cleanroom.loader.bootLibraries."
-                    );
+                    throw new InvalidUserDataException(module + " is a boot library, but cleanroom.natives."
+                                    + family.getName() + " maps no jar for " + missing
+                                    + ". Cleanroom's library loader refuses to start where a boot library has no jar,"
+                                    + " so map every platform or remove it from cleanroom.loader.bootLibraries.");
                 }
             }
         }
@@ -221,9 +229,9 @@ public final class Natives {
         };
         var architecture = switch (os) {
             case WINDOWS ->
-                platform.architecture() == Architecture.X86 || platform.architecture() == Architecture.ARM64
-                    ? platform.architecture()
-                    : Architecture.X64;
+                    platform.architecture() == Architecture.X86 || platform.architecture() == Architecture.ARM64
+                            ? platform.architecture()
+                            : Architecture.X64;
             case MAC_OS -> platform.architecture() == Architecture.ARM64 ? Architecture.ARM64 : Architecture.X64;
             case FREE_BSD -> Architecture.X64;
             default -> platform.architecture() == Architecture.X86 ? Architecture.X64 : platform.architecture();
@@ -248,10 +256,10 @@ public final class Natives {
 
     private static Platform find(OperatingSystem operatingSystem, Architecture architecture) {
         return NATIVE_PLATFORMS.stream()
-            .filter(platform -> platform.operatingSystem() == operatingSystem &&
-                platform.architecture() == architecture)
-            .findFirst()
-            .orElse(null);
+                .filter(platform -> platform.operatingSystem() == operatingSystem
+                        && platform.architecture() == architecture)
+                .findFirst()
+                .orElse(null);
     }
 
     private static NamedDomainObjectContainer<NativeFamily> natives(Project project) {
@@ -263,25 +271,20 @@ public final class Natives {
         var platforms = new HashMap<String, String>();
         classifiers.forEach((platform, classifier) -> {
             if (!PLATFORMS.contains(platform)) {
-                throw new InvalidUserDataException(
-                    "cleanroom.natives." + family.getName() + " maps unknown platform " + platform +
-                        ". Known platforms are " + PLATFORMS
-                );
+                throw new InvalidUserDataException("cleanroom.natives." + family.getName() + " maps unknown platform "
+                                + platform + ". Known platforms are " + PLATFORMS);
             }
             var previous = platforms.put(classifier, platform);
             if (previous != null) {
-                throw new InvalidUserDataException(
-                    "cleanroom.natives." + family.getName() + " maps " + previous + " and " + platform +
-                        " to the same classifier " + classifier
-                );
+                throw new InvalidUserDataException("cleanroom.natives." + family.getName() + " maps " + previous
+                                + " and " + platform + " to the same classifier " + classifier);
             }
         });
         return classifiers;
     }
 
-    private static void create(
-        Project project, NamedDomainObjectContainer<NativeFamily> natives, Collection<Dependency> target,
-        Platform platform) {
+    private static void create(Project project, NamedDomainObjectContainer<NativeFamily> natives,
+            Collection<Dependency> target, Platform platform) {
         var id = canonical(platform).id();
         for (var family : natives) {
             var classifier = classifiers(family).get(id);
@@ -291,16 +294,14 @@ public final class Natives {
             var declared = project.getConfigurations().getByName(family.getName()).getAllDependencies();
             for (var dependency : declared) {
                 if (dependency.getVersion() == null || dependency.getVersion().isBlank()) {
-                    throw new InvalidUserDataException(
-                        dependency.getGroup() + ":" + dependency.getName() + " is declared in " + family.getName() +
-                            " without a version. Native classifiers are" +
-                            " published one variant each, and a platform does not travel with them."
-                    );
+                    throw new InvalidUserDataException(dependency.getGroup() + ":" + dependency.getName()
+                                    + " is declared in " + family.getName()
+                                    + " without a version. Native classifiers are"
+                                    + " published one variant each, and a platform does not travel with them.");
                 }
                 var created = project.getDependencyFactory()
-                    .create("%s:%s:%s:%s".formatted(
-                        dependency.getGroup(), dependency.getName(), dependency.getVersion(), classifier
-                    ));
+                        .create("%s:%s:%s:%s".formatted(dependency.getGroup(), dependency.getName(),
+                                dependency.getVersion(), classifier));
                 created.setTransitive(false);
                 target.add(created);
             }

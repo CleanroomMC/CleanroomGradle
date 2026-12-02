@@ -14,8 +14,7 @@ import com.cleanroommc.gradle.api.ext.RunConfiguration;
 import com.cleanroommc.gradle.api.task.mc.NsightExec;
 import com.cleanroommc.gradle.api.task.mc.RunMinecraft;
 import com.cleanroommc.gradle.api.util.CleanroomProblems;
-
-import org.apache.commons.lang3.StringUtils;
+import com.cleanroommc.gradle.api.util.Strings;
 
 import org.gradle.api.Action;
 import org.gradle.api.InvalidUserDataException;
@@ -38,11 +37,9 @@ import javax.inject.Inject;
 
 public abstract class RunRegistry {
 
-    private static final Set<String> CONDITIONAL_TASKS = Set.of(
-        "runClient", "runServer", "runVanillaClient", "runVanillaServer", "runCleanroomClient", "runCleanroomServer",
-        "runCleanroomNsightClient", "runSrgClient", "runSrgServer", "runReobfSrgClient", "runReobfSrgServer",
-        "runMcpClient", "runMcpServer"
-    );
+    private static final Set<String> CONDITIONAL_TASKS = Set.of("runClient", "runServer", "runVanillaClient",
+            "runVanillaServer", "runCleanroomClient", "runCleanroomServer", "runCleanroomNsightClient", "runSrgClient",
+            "runSrgServer", "runReobfSrgClient", "runReobfSrgServer", "runMcpClient", "runMcpServer");
     private static final String RUNS_GROUP = "minecraft runs";
     private static final Pattern VALID_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
 
@@ -55,7 +52,7 @@ public abstract class RunRegistry {
         this.project = project;
         this.runs = runs;
         for (var taskName : CONDITIONAL_TASKS) {
-            runs.register(StringUtils.uncapitalize(taskName.substring(3)));
+            runs.register(Strings.uncapitalize(taskName.substring(3)));
         }
     }
 
@@ -63,7 +60,7 @@ public abstract class RunRegistry {
         var task = project.getTasks().register(name, type);
         var registry = project.getExtensions().getByType(RunRegistry.class);
         registry.builtins.put(name, new Builtin(type, task));
-        var runName = StringUtils.uncapitalize(name.substring(3));
+        var runName = Strings.uncapitalize(name.substring(3));
         if (!registry.runs.getNames().contains(runName)) {
             registry.runs.register(runName);
         }
@@ -90,12 +87,11 @@ public abstract class RunRegistry {
         var taskNames = new HashMap<String, String>();
         for (var name : declarations.keySet()) {
             if (!VALID_NAME.matcher(name).matches()) {
-                throw invalid(
-                    "Invalid run name '" + name +
-                        "'. Use letters, numbers, dots, underscores or hyphens, starting with a letter or number."
-                );
+                throw invalid("Invalid run name '" + name
+                                + "'. Use letters, numbers, dots, underscores or hyphens, starting with a letter or "
+                                + "number.");
             }
-            var taskName = "run" + StringUtils.capitalize(name);
+            var taskName = "run" + Strings.capitalize(name);
             var previous = taskNames.put(taskName, name);
             if (previous != null) {
                 throw invalid("Runs '" + previous + "' and '" + name + "' both name task '" + taskName + "'.");
@@ -120,7 +116,7 @@ public abstract class RunRegistry {
             if (!path.add(current)) {
                 throw invalid("Run inheritance cycle " + String.join(" -> ", path) + " -> " + current + ".");
             }
-            var taskName = "run" + StringUtils.capitalize(current);
+            var taskName = "run" + Strings.capitalize(current);
             var builtin = this.builtins.get(taskName);
             if (builtin == null && this.project.getTasks().getNames().contains(taskName)) {
                 Class<? extends Task> taskType;
@@ -146,9 +142,8 @@ public abstract class RunRegistry {
             var declaration = declarations.get(current);
             if (declaration == null) {
                 if (builtin == null) {
-                    throw invalid(
-                        "Unknown inherited run '" + current + "'. Use a built-in run or declare it in cleanroom.runs."
-                    );
+                    throw invalid("Unknown inherited run '" + current
+                                    + "'. Use a built-in run or declare it in cleanroom.runs.");
                 }
                 break;
             }
@@ -160,17 +155,15 @@ public abstract class RunRegistry {
             }
         }
         if (types.size() > 1) {
-            throw invalid(
-                "Runs in inheritance chain '" + String.join(" -> ", path) +
-                    "' cannot be combined because their task types differ."
-            );
+            throw invalid("Runs in inheritance chain '" + String.join(" -> ", path)
+                            + "' cannot be combined because their task types differ.");
         }
 
-        var taskName = "run" + StringUtils.capitalize(name);
+        var taskName = "run" + Strings.capitalize(name);
         var builtin = this.builtins.get(taskName);
         var task = builtin == null
-            ? this.project.getTasks().register(taskName, types.getFirst(), value -> value.setGroup(RUNS_GROUP))
-            : builtin.task;
+                ? this.project.getTasks().register(taskName, types.getFirst(), value -> value.setGroup(RUNS_GROUP))
+                : builtin.task;
         var consumers = new LinkedHashSet<Action<TaskProvider<?>>>();
         for (var ancestor : ancestors) {
             ancestor.actions.forEach(task::configure);
@@ -186,17 +179,14 @@ public abstract class RunRegistry {
     }
 
     private RuntimeException invalid(String message) {
-        return CleanroomProblems.throwing(
-            getProblems(), new InvalidUserDataException(message), CleanroomProblems.INVALID_RUN, message,
-            "Check the declarations in cleanroom.runs."
-        );
+        return CleanroomProblems.throwing(getProblems(), new InvalidUserDataException(message),
+                CleanroomProblems.INVALID_RUN, message, "Check the declarations in cleanroom.runs.");
     }
 
-    private record Builtin(
-        Class<? extends Task> type,
-        TaskProvider<?> task,
-        List<Action<? super Task>> actions,
-        Set<Action<TaskProvider<?>>> consumers) {
+    private record Builtin(Class<? extends Task> type,
+            TaskProvider<?> task,
+            List<Action<? super Task>> actions,
+            Set<Action<TaskProvider<?>>> consumers) {
 
         private Builtin(Class<? extends Task> type, TaskProvider<?> task) {
             this(type, task, new ArrayList<>(), new LinkedHashSet<>());

@@ -27,6 +27,7 @@ import org.gradle.api.tasks.OutputFile;
 import org.gradle.api.tasks.PathSensitive;
 import org.gradle.api.tasks.PathSensitivity;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,22 +44,29 @@ import java.util.Map;
 @CacheableTask
 public abstract class Decompile extends MavenJarExec {
 
-    public Decompile() {
-        this.getMainClass().convention("org.jetbrains.java.decompiler.main.decompiler.ConsoleDecompiler");
-        Map<String, Object> defaults = new LinkedHashMap<>();
+    public static final String MAIN_CLASS = "org.jetbrains.java.decompiler.main.decompiler.ConsoleDecompiler";
+    public static final Map<String, Object> DEFAULT_OPTIONS;
+
+    static {
+        var defaults = new LinkedHashMap<String, Object>();
         defaults.put("new-line-separator", true);
         defaults.put("ascii-strings", true);
         defaults.put("include-classpath", true);
         defaults.put("jad-style-variable-naming", true);
         defaults.put("thread-count", -1);
         defaults.put("indent-string", "    ");
-        this.getOptions().convention(defaults);
+        DEFAULT_OPTIONS = Collections.unmodifiableMap(defaults);
+    }
+
+    public Decompile() {
+        this.getMainClass().convention(MAIN_CLASS);
+        this.getOptions().convention(DEFAULT_OPTIONS);
         this.getOnlyClasses().convention(List.of());
         this.getSilent().convention(false);
         this.getExtraArgs().convention(List.of());
     }
 
-    private static String argValue(Object value) {
+    public static String argValue(Object value) {
         return value instanceof Boolean bool ? (bool ? "1" : "0") : value.toString();
     }
 
@@ -91,7 +99,8 @@ public abstract class Decompile extends MavenJarExec {
     @Override
     protected void beforeExec() {
         this.getLogger()
-            .lifecycle("Using Java {} to decompile", this.getJavaLauncher().get().getMetadata().getLanguageVersion());
+                .lifecycle("Using Java {} to decompile",
+                        this.getJavaLauncher().get().getMetadata().getLanguageVersion());
         if (!this.getUseDefaultToolArguments().get()) {
             return;
         }
