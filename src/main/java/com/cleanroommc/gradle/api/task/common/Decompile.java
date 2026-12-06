@@ -37,9 +37,9 @@ import java.util.Map;
  * {@link #getOptions()} rather than dedicated properties, since the tool can be swapped out
  * and each tool version (may) define its own option set.
  *
- * <p>The default tool is {@code com.cleanroommc:cleanflower:1.0.0}, resolved through the {@code decompiler}
+ * <p>The default tool is {@code com.cleanroommc:cleanflower:1.1.0}, resolved through the {@code decompiler}
  * configuration. Adding a dependency to that configuration replaces the default. The option names documented
- * on {@link #getOptions()} is the cleanflower v1.0.0 option set.</p>
+ * on {@link #getOptions()} is the cleanflower v1.1.0 option set.</p>
  */
 @CacheableTask
 public abstract class Decompile extends MavenJarExec {
@@ -55,6 +55,7 @@ public abstract class Decompile extends MavenJarExec {
         defaults.put("jad-style-variable-naming", true);
         defaults.put("thread-count", -1);
         defaults.put("indent-string", "    ");
+        defaults.put("fernflower-layout", true);
         DEFAULT_OPTIONS = Collections.unmodifiableMap(defaults);
     }
 
