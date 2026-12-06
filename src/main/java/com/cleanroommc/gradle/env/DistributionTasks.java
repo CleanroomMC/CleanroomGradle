@@ -288,6 +288,7 @@ public final class DistributionTasks {
             task.getServerModifiedJar().set(this.stripServerMinecraftJar.flatMap(StripSideOnlyJar::getOutputJar));
             task.getServerPrefix().set(UserdevConfig.SERVER_BINPATCHES);
             task.getObfuscationMappings().set(this.writeObf2SrgTsrg.flatMap(WriteMappings::getOutput));
+            task.getSourcePatches().set(minecraftPatches);
             task.getBinpatches().set(caches.getLocalDirectory().file("binpatches/" + UserdevConfig.BINPATCHES));
         });
         this.universalJar.configure(task -> {

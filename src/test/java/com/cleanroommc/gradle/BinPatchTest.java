@@ -48,14 +48,22 @@ class BinPatchTest extends BaseFunctionalTest {
         var original = this.projectDir.resolve("original.jar");
         var modified = this.projectDir.resolve("modified.jar");
         writeArchive(original,
-                List.of(new ArchiveEntry("a/A.class", "old"), new ArchiveEntry("b/B.class", "removed"),
+                List.of(new ArchiveEntry("a/A.class", "old"), new ArchiveEntry("a/A$1.class", "old inner"),
+                        new ArchiveEntry("a/Kept.class", "vanilla"), new ArchiveEntry("b/B.class", "removed"),
                         new ArchiveEntry("resource.txt", "resource")));
         writeArchive(modified,
-                List.of(new ArchiveEntry("a/A.class", "new class contents"), new ArchiveEntry("c/C.class", "added")));
+                List.of(new ArchiveEntry("a/A.class", "new class contents"),
+                        new ArchiveEntry("a/A$1.class", "new inner"), new ArchiveEntry("a/Kept.class", "recompiled"),
+                        new ArchiveEntry("a/C.class", "added"), new ArchiveEntry("c/Library.class", "not vanilla")));
         var serverModified = this.projectDir.resolve("server-modified.jar");
         writeArchive(serverModified,
                 List.of(new ArchiveEntry("a/A.class", "new server class contents"),
                         new ArchiveEntry("b/B.class", "removed")));
+        Files.writeString(this.projectDir.resolve("obf2srg.tsrg"), "a/A a/A\na/Kept a/Kept\nb/B b/B\n");
+        Files.createDirectories(this.projectDir.resolve("patches/a"));
+        Files.createDirectories(this.projectDir.resolve("patches/b"));
+        Files.writeString(this.projectDir.resolve("patches/a/A.java.patch"), "");
+        Files.writeString(this.projectDir.resolve("patches/b/B.java.patch"), "");
 
         this.project.vanilla("""
                              import com.cleanroommc.gradle.api.task.patch.ApplyBinPatches
@@ -69,7 +77,8 @@ class BinPatchTest extends BaseFunctionalTest {
                                  serverOriginalJar = layout.projectDirectory.file('original.jar')
                                  serverModifiedJar = layout.projectDirectory.file('server-modified.jar')
                                  serverPrefix = 'binpatch/server/'
-                                 includedPrefixes = []
+                                 obfuscationMappings = layout.projectDirectory.file('obf2srg.tsrg')
+                                 sourcePatches = layout.projectDirectory.dir('patches')
                                  binpatches = patches
                              }
                              tasks.register('applyTestBinPatches', ApplyBinPatches) {
@@ -93,15 +102,18 @@ class BinPatchTest extends BaseFunctionalTest {
         assertThat(result.task(":applyTestBinPatches").getOutcome()).isEqualTo(TaskOutcome.SUCCESS);
         try (var zip = new ZipFile(this.projectDir.resolve("build/patched.jar").toFile())) {
             assertThat(readEntry(zip, "a/A.class")).isEqualTo("new class contents");
+            assertThat(readEntry(zip, "a/A$1.class")).isEqualTo("new inner");
+            assertThat(readEntry(zip, "a/Kept.class")).isEqualTo("vanilla");
             assertThat(zip.getEntry("b/B.class")).isNull();
-            assertThat(readEntry(zip, "c/C.class")).isEqualTo("added");
+            assertThat(readEntry(zip, "a/C.class")).isEqualTo("added");
+            assertThat(zip.getEntry("c/Library.class")).isNull();
             assertThat(readEntry(zip, "resource.txt")).isEqualTo("resource");
         }
         // The server side of the same archive has to round-trip independently of the client side
         try (var zip = new ZipFile(this.projectDir.resolve("build/server-patched.jar").toFile())) {
             assertThat(readEntry(zip, "a/A.class")).isEqualTo("new server class contents");
             assertThat(readEntry(zip, "b/B.class")).isEqualTo("removed");
-            assertThat(zip.getEntry("c/C.class")).isNull();
+            assertThat(zip.getEntry("a/C.class")).isNull();
         }
     }
 
