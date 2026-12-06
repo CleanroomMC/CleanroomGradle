@@ -31,34 +31,44 @@ class BinPatchTest extends BaseFunctionalTest {
         try (var zip = new ZipOutputStream(Files.newOutputStream(output))) {
             for (var entry : entries) {
                 zip.putNextEntry(new ZipEntry(entry.name()));
-                zip.write(entry.contents().getBytes(StandardCharsets.UTF_8));
+                zip.write(entry.contents());
                 zip.closeEntry();
             }
         }
     }
 
-    private static String readEntry(ZipFile zip, String name) throws IOException {
+    private static byte[] readBytes(ZipFile zip, String name) throws IOException {
         try (var input = zip.getInputStream(zip.getEntry(name))) {
-            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
+            return input.readAllBytes();
         }
+    }
+
+    private static String readEntry(ZipFile zip, String name) throws IOException {
+        return new String(readBytes(zip, name), StandardCharsets.UTF_8);
     }
 
     @Test
     void roundTripPreservesJarContents() throws IOException {
         var original = this.projectDir.resolve("original.jar");
         var modified = this.projectDir.resolve("modified.jar");
+        // Kept only changes a method body, Grown gains a method
+        byte[] keptVanilla = JarFixture.calling("a/Kept", "x/X", "vanilla", "()V");
+        byte[] grown = JarFixture.calling("a/Grown", "x/X", "added", "()V");
         writeArchive(original,
                 List.of(new ArchiveEntry("a/A.class", "old"), new ArchiveEntry("a/A$1.class", "old inner"),
-                        new ArchiveEntry("a/Kept.class", "vanilla"), new ArchiveEntry("b/B.class", "removed"),
-                        new ArchiveEntry("resource.txt", "resource")));
+                        new ArchiveEntry("a/Kept.class", keptVanilla),
+                        new ArchiveEntry("a/Grown.class", JarFixture.classBytes("a/Grown", "java/lang/Object")),
+                        new ArchiveEntry("b/B.class", "removed"), new ArchiveEntry("resource.txt", "resource")));
         writeArchive(modified,
                 List.of(new ArchiveEntry("a/A.class", "new class contents"),
-                        new ArchiveEntry("a/A$1.class", "new inner"), new ArchiveEntry("a/Kept.class", "recompiled"),
-                        new ArchiveEntry("a/C.class", "added"), new ArchiveEntry("c/Library.class", "not vanilla")));
+                        new ArchiveEntry("a/A$1.class", "new inner"),
+                        new ArchiveEntry("a/Kept.class", JarFixture.calling("a/Kept", "x/X", "recompiled", "()V")),
+                        new ArchiveEntry("a/Grown.class", grown), new ArchiveEntry("a/C.class", "added"),
+                        new ArchiveEntry("c/Library.class", "not vanilla")));
         var serverModified = this.projectDir.resolve("server-modified.jar");
         writeArchive(serverModified,
                 List.of(new ArchiveEntry("a/A.class", "new server class contents"),
-                        new ArchiveEntry("b/B.class", "removed")));
+                        new ArchiveEntry("b/B.class", "removed"), new ArchiveEntry("z.class", "client class")));
         Files.writeString(this.projectDir.resolve("obf2srg.tsrg"), "a/A a/A\na/Kept a/Kept\nb/B b/B\n");
         Files.createDirectories(this.projectDir.resolve("patches/a"));
         Files.createDirectories(this.projectDir.resolve("patches/b"));
@@ -103,7 +113,8 @@ class BinPatchTest extends BaseFunctionalTest {
         try (var zip = new ZipFile(this.projectDir.resolve("build/patched.jar").toFile())) {
             assertThat(readEntry(zip, "a/A.class")).isEqualTo("new class contents");
             assertThat(readEntry(zip, "a/A$1.class")).isEqualTo("new inner");
-            assertThat(readEntry(zip, "a/Kept.class")).isEqualTo("vanilla");
+            assertThat(readBytes(zip, "a/Kept.class")).isEqualTo(keptVanilla);
+            assertThat(readBytes(zip, "a/Grown.class")).isEqualTo(grown);
             assertThat(zip.getEntry("b/B.class")).isNull();
             assertThat(readEntry(zip, "a/C.class")).isEqualTo("added");
             assertThat(zip.getEntry("c/Library.class")).isNull();
@@ -114,6 +125,7 @@ class BinPatchTest extends BaseFunctionalTest {
             assertThat(readEntry(zip, "a/A.class")).isEqualTo("new server class contents");
             assertThat(readEntry(zip, "b/B.class")).isEqualTo("removed");
             assertThat(zip.getEntry("a/C.class")).isNull();
+            assertThat(readEntry(zip, "z.class")).isEqualTo("client class");
         }
     }
 
@@ -152,6 +164,12 @@ class BinPatchTest extends BaseFunctionalTest {
         }
     }
 
-    private record ArchiveEntry(String name, String contents) { }
+    private record ArchiveEntry(String name, byte[] contents) {
+
+        ArchiveEntry(String name, String contents) {
+            this(name, contents.getBytes(StandardCharsets.UTF_8));
+        }
+
+    }
 
 }

@@ -27,6 +27,12 @@ import org.gradle.api.tasks.PathSensitive;
 import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
 
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.FieldVisitor;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -47,9 +53,10 @@ import java.util.zip.ZipOutputStream;
  * same naming level. Each side's entries are written under its own prefix, which is what {@link ApplyBinPatches}
  * reads back.
  *
- * <p>Only the nests, a top-level class with its nested classes, that have a source patch are shipped. Every other
- * vanilla class keeps its vanilla bytes, which is what mods targeting the vanilla or Forge bytecode expect. Classes
- * new to a vanilla package are shipped whole.</p>
+ * <p>Only the nests, a top-level class with its nested classes, that the sources change are shipped: the ones with a
+ * source patch, the ones whose members differ from the vanilla jar of that side, and the ones that side does not
+ * have yet. Every other vanilla class keeps its vanilla bytes, which is what mods targeting the vanilla or Forge
+ * bytecode expect.</p>
  */
 @CacheableTask
 public abstract class GenerateBinPatches extends DefaultTask {
@@ -69,6 +76,45 @@ public abstract class GenerateBinPatches extends DefaultTask {
     private static String nest(String entryName) {
         int dollar = entryName.indexOf('$', entryName.lastIndexOf('/') + 1);
         return entryName.substring(0, dollar < 0 ? entryName.length() - ".class".length() : dollar);
+    }
+
+    private static boolean anonymous(String entryName) {
+        int dollar = entryName.lastIndexOf('$');
+        return dollar >= 0 && Character.isDigit(entryName.charAt(dollar + 1));
+    }
+
+    /**
+     * Recompiling adds default constructors and renumbers synthetic members.
+     * Nothing outside the nest links to either.
+     */
+    private static Set<String> members(byte[] bytes) {
+        var members = new HashSet<String>();
+        new ClassReader(bytes).accept(new ClassVisitor(Opcodes.ASM9) {
+
+                    @Override
+                    public FieldVisitor visitField(int access, String name, String descriptor, String signature,
+                            Object value) {
+                        if ((access & Opcodes.ACC_SYNTHETIC) == 0 && name.indexOf('$') < 0) {
+                            members.add(name + ":" + descriptor);
+                        }
+                        return null;
+                    }
+
+                    @Override
+                    public MethodVisitor visitMethod(int access, String name, String descriptor, String signature,
+                            String[] exceptions) {
+                        if ((access & (Opcodes.ACC_SYNTHETIC | Opcodes.ACC_BRIDGE)) == 0
+                                && name.indexOf('$') < 0
+                                && !name.equals("<clinit>")
+                                && !(name.equals("<init>") && descriptor.equals("()V"))) {
+                            members.add(name + descriptor);
+                        }
+                        return null;
+                    }
+
+                },
+                ClassReader.SKIP_CODE);
+        return members;
     }
 
     @InputFile
@@ -133,12 +179,29 @@ public abstract class GenerateBinPatches extends DefaultTask {
             var modified = indexClasses(modifiedZip);
             var vanillaNests = new HashSet<String>();
             original.keySet().forEach(name -> vanillaNests.add(nest(name)));
+            var shipped = new HashSet<>(patched);
             for (var entry : modified.entrySet()) {
                 String name = entry.getKey();
                 String nest = nest(name);
-                boolean shipped = patched.contains(nest)
-                        || !vanillaNests.contains(nest) && MinecraftPackages.contains(packages, name);
-                if (!shipped) {
+                if (shipped.contains(nest)) {
+                    continue;
+                }
+                var originalEntry = original.get(name);
+                if (!vanillaNests.contains(nest)) {
+                    // The side annotation stripper keeps some client classes on the server, which vanilla lacks
+                    if (name.indexOf('/') < 0 || MinecraftPackages.contains(packages, name)) {
+                        shipped.add(nest);
+                    }
+                } else if (!anonymous(name)
+                        && (originalEntry == null
+                                || !members(IO.readEntry(originalZip, originalEntry)).equals(members(
+                                        IO.readEntry(modifiedZip, entry.getValue()))))) {
+                    shipped.add(nest);
+                }
+            }
+            for (var entry : modified.entrySet()) {
+                String name = entry.getKey();
+                if (!shipped.contains(nest(name))) {
                     continue;
                 }
                 byte[] revised = IO.readEntry(modifiedZip, entry.getValue());
@@ -157,7 +220,7 @@ public abstract class GenerateBinPatches extends DefaultTask {
             }
             var removed = new TreeSet<String>();
             for (String name : original.keySet()) {
-                if (!modified.containsKey(name) && patched.contains(nest(name))) {
+                if (!modified.containsKey(name) && shipped.contains(nest(name))) {
                     removed.add(name);
                 }
             }
