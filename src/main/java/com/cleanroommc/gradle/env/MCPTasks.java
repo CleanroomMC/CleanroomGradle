@@ -56,7 +56,7 @@ import java.util.Locale;
 
 public final class MCPTasks {
 
-    public static final String DEFAULT_INITIAL_PATCHES = "com.cleanroommc:initial-patches:1.2.0";
+    public static final String DEFAULT_INITIAL_PATCHES = "com.cleanroommc:initial-patches:1.3.0";
 
     private static final String GROUP_NAME = "MCP";
 
@@ -138,6 +138,9 @@ public final class MCPTasks {
                 decompiler);
         this.extractInitialPatches = Tasks.unzip(project, "extractInitialPatches", this.initialPatches,
                 caches.getVersionDirectory().dir("initial_patches"));
+        this.extractInitialPatches.configure(task -> task.into(caches.getVersionDirectory()
+                        .dir("initial_patches/"
+                                        + Configurations.firstDependency(this.initialPatches.get()).getVersion())));
         this.prepareApplyInitialDiffs = Tasks.unzip(project, "prepareApplyInitialDiffs",
                 this.decompileSrg.flatMap(Decompile::getDecompiledJar),
                 caches.getLocalDirectory().dir("decompileSrg/files"));

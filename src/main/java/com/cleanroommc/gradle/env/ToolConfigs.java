@@ -23,7 +23,6 @@ import org.objectweb.asm.Opcodes;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 /**
  * Maven tool classpaths shared by vanilla, loader, and userdev pipelines.
@@ -76,15 +75,10 @@ public final class ToolConfigs {
         var configurations = project.getConfigurations();
         Provider<Map<String, String>> tools = project.getProviders().provider(LinkedHashMap::new);
         for (var name : DEFAULTS.keySet().stream().sorted().toList()) {
-            var fallback = DEFAULTS.get(name);
-            var declared = configurations.named(name)
-                    .map(configuration -> configuration.getDependencies()
-                            .stream()
-                            .map(String::valueOf)
-                            .collect(Collectors.joining(", ")));
-            tools = tools.zip(declared, (resolved, value) -> {
+            var notation = configurations.named(name).map(Configurations::fullNotation);
+            tools = tools.zip(notation, (resolved, value) -> {
                 var merged = new LinkedHashMap<>(resolved);
-                merged.put(name, value.isEmpty() ? fallback : value);
+                merged.put(name, value);
                 return merged;
             });
         }
