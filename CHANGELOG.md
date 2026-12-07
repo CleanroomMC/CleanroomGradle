@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.29.0 - 2026-12-07
+
+### Feature
+
+- **userdev**: Apply access transformers to the loader and to dependencies that opt in *[commit by [@Rongmario](https://github.com/Rongmario) in [7a772cd](https://github.com/CleanroomMC/CleanroomGradle/commit/7a772cd02645f2f322b1bd162b5a3de6baf3c68a)]*
+
+### Bug Fix
+
+- **deobf**: Match SRG-named access transformer rules in MCP-named dependencies *[commit by [@Rongmario](https://github.com/Rongmario) in [f15efdd](https://github.com/CleanroomMC/CleanroomGradle/commit/f15efdd5f32fddab886f3eb662fbe5daeced7b7f)]*
+- **decompile**: Pair initial patches 1.3.0 with cleanflower 1.1.0 *[commit by [@Rongmario](https://github.com/Rongmario) in [a0af669](https://github.com/CleanroomMC/CleanroomGradle/commit/a0af6691109ef08b9c1666e6e6af8af225cc92f9)]*
+- **binpatch**: Ship nests whose members differ from vanilla *[commit by [@Rongmario](https://github.com/Rongmario) in [48ff556](https://github.com/CleanroomMC/CleanroomGradle/commit/48ff5562bb6a558d0654bd7d2ee1fa882aa71668)]*
+- **decompile**: Cleanflower 1.1.0 with fernflower-layout *[commit by [@Rongmario](https://github.com/Rongmario) in [5c70f09](https://github.com/CleanroomMC/CleanroomGradle/commit/5c70f096a8fc82d75ed2a84538a749b7aae1ca20)]*
+- **binpatch**: Only ship classes that have source patches *[commit by [@Rongmario](https://github.com/Rongmario) in [b8dce6b](https://github.com/CleanroomMC/CleanroomGradle/commit/b8dce6b266083d2e22a7385f3f57b69d3595f566)]*
+
+**Full Changelog**: https://github.com/CleanroomMC/CleanroomGradle/compare/0.28.0...0.29.0
+
 ## 0.28.0 - 2026-12-02
 
 > [!WARNING]
