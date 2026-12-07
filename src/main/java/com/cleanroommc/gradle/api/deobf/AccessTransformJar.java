@@ -10,6 +10,7 @@
 
 package com.cleanroommc.gradle.api.deobf;
 
+import com.cleanroommc.gradle.api.schema.UserdevConfig;
 import com.cleanroommc.gradle.api.userdev.AccessTransformers;
 import com.cleanroommc.gradle.api.userdev.UserdevArchive;
 import com.cleanroommc.gradle.api.util.IO;
@@ -28,15 +29,17 @@ import org.gradle.api.tasks.PathSensitive;
 import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.process.ExecOperations;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.List;
 import javax.inject.Inject;
 
 /**
- * Applies the project's access transformers to a jar that {@code accessTransform(...)} opts in, when it holds a class
- * they target. Every other jar passes through as it is.
+ * Applies the project's access transformers, with their SRG member names in MCP, to a jar that
+ * {@code accessTransform(...)} opts in, when it holds a class they target. Every other jar passes through as it is.
  */
 @CacheableTransform
 public abstract class AccessTransformJar implements TransformAction<AccessTransformJar.Parameters> {
@@ -54,10 +57,20 @@ public abstract class AccessTransformJar implements TransformAction<AccessTransf
                 outputs.file(input);
                 return;
             }
+            var mappings = new ArrayList<>(getParameters()
+                            .getMappings()
+                            .getFiles()
+                            .stream()
+                            .filter(File::isFile)
+                            .toList());
+            for (var directory : getParameters().getUserdevInputs()) {
+                mappings.add(new File(directory, UserdevConfig.SRG2MCP));
+            }
             var work = Files.createTempDirectory("accesstransform");
             try {
                 UserdevArchive.accessTransform(getExecOperations(), getParameters().getAccessTransformerClasspath(),
-                        input, outputs.file(input.getName()), ats, work.toFile());
+                        input, outputs.file(input.getName()), AccessTransformers.srgToMcp(ats, mappings, work),
+                        work.toFile());
             } finally {
                 IO.deleteDirectory(work);
             }
@@ -70,6 +83,14 @@ public abstract class AccessTransformJar implements TransformAction<AccessTransf
     protected abstract ExecOperations getExecOperations();
 
     public interface Parameters extends TransformParameters {
+
+        @InputFiles
+        @PathSensitive(PathSensitivity.NONE)
+        ConfigurableFileCollection getMappings();
+
+        @InputFiles
+        @PathSensitive(PathSensitivity.RELATIVE)
+        ConfigurableFileCollection getUserdevInputs();
 
         @InputFiles
         @PathSensitive(PathSensitivity.NONE)

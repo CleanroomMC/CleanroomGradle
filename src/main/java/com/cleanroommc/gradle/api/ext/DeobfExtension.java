@@ -106,6 +106,8 @@ public abstract class DeobfExtension {
             spec.getTo()
                     .attribute(DeobfAttributes.ACCESS_TRANSFORMED, true)
                     .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
+            spec.getParameters().getMappings().from(getMappings());
+            spec.getParameters().getUserdevInputs().from(getUserdevInputs());
             spec.getParameters().getAccessTransformers().from(getAccessTransformers());
             spec.getParameters().getAccessTransformerClasspath().from(getAccessTransformerClasspath());
         });

@@ -35,12 +35,14 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipFile;
 import javax.lang.model.element.Modifier;
@@ -57,6 +59,7 @@ public final class AccessTransformers {
     private static final List<String> ACCESS = List.of("private", "default", "protected", "public");
     private static final Set<String> PRIMITIVES = Set.of("boolean", "byte", "char", "short", "int", "long", "float",
             "double");
+    private static final Pattern SRG_NAME = Pattern.compile("\\b(?:func|field)_\\d+_[A-Za-z]+_?");
     private static final Pattern KEYWORD = Pattern.compile("\\b(public|protected|private|static|final|abstract|synchronized|native|transient|volatile|strictfp|default)\\b");
 
     private AccessTransformers() { }
@@ -91,6 +94,38 @@ public final class AccessTransformers {
             lines[i] = line.substring(0, at) + mapped + line.substring(at + member.length());
         }
         return String.join("\n", lines);
+    }
+
+    /**
+     * Writes copies of access transformers with their SRG member names in MCP, for jars that are already in MCP. An
+     * SRG name belongs to one member, so it is matched by name alone, which also reaches the overrides in classes the
+     * mappings do not know.
+     *
+     * @param ats       access transformer files
+     * @param mappings  SRG to MCP mapping files
+     * @param directory where the copies are written
+     * @return the copies, in the order of {@code ats}
+     * @throws IOException if a file cannot be read or written
+     */
+    public static List<File> srgToMcp(Collection<File> ats, Collection<File> mappings, Path directory)
+            throws IOException {
+        Map<String, String> names = new HashMap<>();
+        for (var file : mappings) {
+            for (var type : IMappingFile.load(file).getClasses()) {
+                type.getFields().forEach(field -> names.put(field.getOriginal(), field.getMapped()));
+                type.getMethods().forEach(method -> names.put(method.getOriginal(), method.getMapped()));
+            }
+        }
+        List<File> copies = new ArrayList<>();
+        for (var at : ats) {
+            var copy = directory.resolve(copies.size() + "-" + at.getName());
+            Files.writeString(copy,
+                    SRG_NAME.matcher(Files.readString(at.toPath()))
+                            .replaceAll(name -> Matcher.quoteReplacement(names.getOrDefault(name.group(),
+                                    name.group()))));
+            copies.add(copy.toFile());
+        }
+        return copies;
     }
 
     /**

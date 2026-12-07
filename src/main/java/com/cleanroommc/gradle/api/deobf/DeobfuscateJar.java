@@ -90,7 +90,7 @@ public abstract class DeobfuscateJar implements TransformAction<DeobfuscateJar.P
 
         getArtifactDependencies().forEach(libraries::add);
         Execs.rename(getExecOperations(), parameters.getRenamerClasspath(), input, mappings, output, libraries);
-        accessTransform(output);
+        accessTransform(output, mappings);
         if (parameters.getJarInJar().get()) {
             nested(input, outputs, baseName + "-deobf" + JarInJar.DEOBF_NESTED_SUFFIX + "/", mappings, libraries);
         }
@@ -103,7 +103,7 @@ public abstract class DeobfuscateJar implements TransformAction<DeobfuscateJar.P
      * Dev runs pair nested jars with their mod by path, so they are transformed in place here rather than by
      * {@link AccessTransformJar}, which would move the mod away from them.
      */
-    private void accessTransform(File jar) {
+    private void accessTransform(File jar, List<File> mappings) {
         var ats = getParameters().getAccessTransformers().getFiles();
         try {
             if (!AccessTransformers.targets(ats, jar)) {
@@ -113,7 +113,7 @@ public abstract class DeobfuscateJar implements TransformAction<DeobfuscateJar.P
             try {
                 var transformed = work.resolve("transformed.jar").toFile();
                 UserdevArchive.accessTransform(getExecOperations(), getParameters().getAccessTransformerClasspath(),
-                        jar, transformed, List.copyOf(ats), work.toFile());
+                        jar, transformed, AccessTransformers.srgToMcp(ats, mappings, work), work.toFile());
                 IO.move(transformed.toPath(), jar.toPath());
             } finally {
                 IO.deleteDirectory(work);
@@ -153,7 +153,7 @@ public abstract class DeobfuscateJar implements TransformAction<DeobfuscateJar.P
                 } finally {
                     Files.delete(raw);
                 }
-                accessTransform(output);
+                accessTransform(output, mappings);
                 var metadata = zip.getEntry(name + JarInJar.METADATA);
                 if (metadata != null) {
                     try (var stream = zip.getInputStream(metadata)) {
@@ -183,7 +183,7 @@ public abstract class DeobfuscateJar implements TransformAction<DeobfuscateJar.P
         @Classpath
         ConfigurableFileCollection getRenamerClasspath();
 
-        /** Applied after renaming, to the jars that hold a class they target. */
+        /** Applied after renaming, with their SRG member names in MCP, to the jars that hold a class they target. */
         @InputFiles
         @PathSensitive(PathSensitivity.NONE)
         ConfigurableFileCollection getAccessTransformers();

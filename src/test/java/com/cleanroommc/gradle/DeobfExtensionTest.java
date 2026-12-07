@@ -209,8 +209,15 @@ class DeobfExtensionTest extends BaseFunctionalTest {
     @Test
     void appliesAccessTransformersToTheJarsTheyTarget() throws IOException {
         var build = this.project;
-        Files.writeString(this.projectDir.resolve("srg2mcp.tsrg"), "tsrg2 srg mcp\n");
-        Files.writeString(this.projectDir.resolve("mod_at.cfg"), "public net.test.mod");
+        Files.writeString(this.projectDir.resolve("srg2mcp.tsrg"),
+                """
+                tsrg2 srg mcp
+                net/minecraft/Base net/minecraft/Base
+                \tfield_456_b readableField
+                \tfunc_123_a ()V readableName
+                """);
+        Files.writeString(this.projectDir.resolve("mod_at.cfg"),
+                "public net.test.mod field_456_b\npublic net.test.mod func_123_a()V");
         stubRenamerSource();
         var processor = this.projectDir.resolve("src/tool/java/net/minecraftforge/accesstransformer");
         Files.createDirectories(processor);
@@ -264,7 +271,8 @@ class DeobfExtensionTest extends BaseFunctionalTest {
             var entry = jar.getJarEntry("access-transformed.txt");
             assertThat(entry).as("the targeted jar was not transformed").isNotNull();
             assertThat(new String(jar.getInputStream(entry).readAllBytes(),
-                    StandardCharsets.UTF_8)).isEqualTo("public net.test.mod");
+                    StandardCharsets.UTF_8)).isEqualTo("public net.test.mod readableField\n"
+                            + "public net.test.mod readableName()V");
         }
 
         Files.writeString(this.projectDir.resolve("mod_at.cfg"), "public net.test.absent");

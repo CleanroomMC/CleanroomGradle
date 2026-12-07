@@ -206,8 +206,16 @@ class UserdevMaterializationTest extends BaseFunctionalTest {
 
     @Test
     void accessTransformersReachOnlyTheDependenciesThatOptIn() throws IOException {
-        UserdevFixture.seed(this.projectDir, "1.7.0");
-        var rules = "public net.test.Library\npublic net.test.Other\npublic net.test.Marked";
+        var spec = new UserdevFixture.Spec();
+        spec.srgToMcp = """
+                        tsrg2 srg mcp
+                        net/minecraft/Base net/minecraft/Base
+                        \tfunc_123_a ()V readableName
+                        """;
+        UserdevFixture.seed(this.projectDir, "1.7.0", spec);
+        var rules = "public net.test.Library func_123_a()V\npublic net.test.Other\n"
+                + "public net.test.Marked func_123_a()V";
+        var mcpRules = rules.replace("func_123_a", "readableName");
         Files.writeString(this.projectDir.resolve("mod_at.cfg"), rules);
         var libs = Files.createDirectories(this.projectDir.resolve("libs"));
         Files.write(libs.resolve("library.jar"),
@@ -247,10 +255,10 @@ class UserdevMaterializationTest extends BaseFunctionalTest {
         for (var classpath : List.of("COMPILE", "RUNTIME")) {
             assertThat(read(onClasspath(output, classpath, "library.jar"), "access-transformed.txt"))
                     .as(classpath)
-                    .isEqualTo(rules);
+                    .isEqualTo(mcpRules);
             assertThat(read(onClasspath(output, classpath, "marked-1.0.jar"), "access-transformed.txt"))
                     .as(classpath)
-                    .isEqualTo(rules);
+                    .isEqualTo(mcpRules);
             assertThat(onClasspath(output, classpath, "other.jar")).as(classpath).isEqualTo(other);
         }
     }
