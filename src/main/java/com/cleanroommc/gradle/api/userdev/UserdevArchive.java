@@ -27,9 +27,29 @@ import java.util.List;
 import java.util.function.Predicate;
 import java.util.zip.ZipFile;
 
-final class UserdevArchive {
+public final class UserdevArchive {
 
     private UserdevArchive() { }
+
+    public static void accessTransform(ExecOperations exec, FileCollection classpath, File input, File output,
+            List<File> ats, File workingDir) throws IOException {
+        if (ats.isEmpty()) {
+            Files.copy(input.toPath(), output.toPath());
+            return;
+        }
+        var arguments = new ArrayList<>(List.of("--inJar", input.getAbsolutePath(), "--outJar",
+                output.getAbsolutePath(), "--logFile", "accesstransform.log"));
+        for (var at : ats) {
+            arguments.add("--atFile");
+            arguments.add(at.getAbsolutePath());
+        }
+        Execs.quietJavaExec(exec, spec -> {
+            spec.setClasspath(classpath);
+            spec.getMainClass().set(AccessTransform.MAIN_CLASS);
+            spec.setArgs(arguments);
+            spec.setWorkingDir(workingDir);
+        });
+    }
 
     static void select(File input, File output, Predicate<String> include, String stripPrefix) {
         try (var zip = new ZipFile(input); var out = IO.zipOut(output)) {
@@ -49,26 +69,6 @@ final class UserdevArchive {
             throw new IllegalStateException("Missing required userdev entry " + path + ".");
         }
         return output;
-    }
-
-    static void accessTransform(ExecOperations exec, FileCollection classpath, File input, File output, List<File> ats,
-            File workingDir) throws IOException {
-        if (ats.isEmpty()) {
-            Files.copy(input.toPath(), output.toPath());
-            return;
-        }
-        var arguments = new ArrayList<>(List.of("--inJar", input.getAbsolutePath(), "--outJar",
-                output.getAbsolutePath(), "--logFile", "accesstransform.log"));
-        for (var at : ats) {
-            arguments.add("--atFile");
-            arguments.add(at.getAbsolutePath());
-        }
-        Execs.quietJavaExec(exec, spec -> {
-            spec.setClasspath(classpath);
-            spec.getMainClass().set(AccessTransform.MAIN_CLASS);
-            spec.setArgs(arguments);
-            spec.setWorkingDir(workingDir);
-        });
     }
 
     /** The access transformers the artifact ships, extracted under {@code work}. */

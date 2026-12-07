@@ -53,6 +53,10 @@ public class DeobfHandler {
 
     public Dependency call(Object notation) {
         var dependency = this.dependencies.create(notation);
+        if (this.dependencies.getExtensions().getByType(AccessTransformHandler.class).isAccessTransformed(dependency)) {
+            throw new InvalidUserDataException("accessTransform(...) is not needed inside deobf(...), which applies "
+                            + "the access transformers itself.");
+        }
         if (dependency instanceof FileCollectionDependency files) {
             return fileDependency(files);
         }

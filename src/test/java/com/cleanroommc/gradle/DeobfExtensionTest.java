@@ -78,6 +78,14 @@ class DeobfExtensionTest extends BaseFunctionalTest {
         return Set.copyOf(methods);
     }
 
+    private static Path deobfuscated(String output) {
+        return output.lines()
+                .filter(line -> line.startsWith("PATH ") && line.endsWith("mod-1.0.0-deobf.jar"))
+                .map(line -> Path.of(line.substring("PATH ".length())))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("the mod was not deobfuscated:\n" + output));
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
     void loaderModeRejectsDeobfOnTheCompileClasspath(boolean declaredLate) throws IOException {
@@ -164,6 +172,106 @@ class DeobfExtensionTest extends BaseFunctionalTest {
         assertThat(Files.exists(this.projectDir.resolve("srg2mcp.tsrg.args")))
                 .as("the transform re-ran instead of hitting its cache")
                 .isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+                    "accessTransform(deobf('net.test:mod:1.0.0'))", "deobf(accessTransform('net.test:mod:1.0.0'))",
+                    "accessTransform(deobf(files('mod.jar')))", "deobf(accessTransform(files('mod.jar')))"
+            })
+    void rejectsAccessTransformAndDeobfInsideEachOther(String notation) throws IOException {
+        this.project.vanilla("dependencies { implementation %s }\n".formatted(notation));
+
+        var output = this.project.runner("help", "--offline").buildAndFail().getOutput();
+        assertThat(output).as(output).contains("which applies the access transformers itself");
+    }
+
+    @Test
+    void neverChainsRenamingAndAccessTransforming() throws IOException {
+        this.project.vanilla("""
+                             repositories { %s }
+                             dependencies {
+                                 implementation('net.test:mod:1.0.0') {
+                                     attributes {
+                                         attribute(com.cleanroommc.gradle.api.deobf.DeobfAttributes.DEOBFUSCATED, 'mcp')
+                                         attribute(com.cleanroommc.gradle.api.deobf.DeobfAttributes.ACCESS_TRANSFORMED,
+                                                 true)
+                                     }
+                                 }
+                             }
+                             """.formatted(fixture())
+                        + RESOLVE_TASK);
+
+        var output = this.project.runner("resolveDeobf", "--offline").buildAndFail().getOutput();
+        assertThat(output).as(output).contains("No variants of net.test:mod:1.0.0 match the consumer attributes");
+    }
+
+    @Test
+    void appliesAccessTransformersToTheJarsTheyTarget() throws IOException {
+        var build = this.project;
+        Files.writeString(this.projectDir.resolve("srg2mcp.tsrg"), "tsrg2 srg mcp\n");
+        Files.writeString(this.projectDir.resolve("mod_at.cfg"), "public net.test.mod");
+        stubRenamerSource();
+        var processor = this.projectDir.resolve("src/tool/java/net/minecraftforge/accesstransformer");
+        Files.createDirectories(processor);
+        Files.writeString(processor.resolve("TransformerProcessor.java"),
+                """
+                package net.minecraftforge.accesstransformer;
+
+                import java.nio.file.*;
+                import java.util.zip.*;
+
+                public final class TransformerProcessor {
+                    public static void main(String[] args) throws Exception {
+                        Path in = null, out = null, at = null;
+                        for (int i = 0; i < args.length - 1; i++) {
+                            if ("--inJar".equals(args[i])) in = Path.of(args[i + 1]);
+                            if ("--outJar".equals(args[i])) out = Path.of(args[i + 1]);
+                            if ("--atFile".equals(args[i])) at = Path.of(args[i + 1]);
+                        }
+                        try (ZipInputStream zin = new ZipInputStream(Files.newInputStream(in));
+                             ZipOutputStream zout = new ZipOutputStream(Files.newOutputStream(out))) {
+                            for (ZipEntry e = zin.getNextEntry(); e != null; e = zin.getNextEntry()) {
+                                zout.putNextEntry(new ZipEntry(e.getName()));
+                                zin.transferTo(zout);
+                            }
+                            zout.putNextEntry(new ZipEntry("access-transformed.txt"));
+                            zout.write(Files.readAllBytes(at));
+                        }
+                    }
+                }
+                """);
+        build.vanilla("""
+                      repositories { %s }
+                      sourceSets { tool }
+                      tasks.register('toolJar', Jar) {
+                          from sourceSets.tool.output
+                          archiveClassifier = 'tool'
+                          manifest { attributes 'Main-Class': 'tool.FakeRenamer' }
+                      }
+                      deobf.renamerClasspath.setFrom(tasks.named('toolJar'))
+                      deobf.accessTransformerClasspath.setFrom(tasks.named('toolJar'))
+                      deobf.mappings.from(file('srg2mcp.tsrg'))
+                      deobf.accessTransformers.from(file('mod_at.cfg'))
+                      dependencies {
+                          implementation deobf('net.test:mod:1.0.0')
+                      }
+                      """.formatted(fixture())
+                        + RESOLVE_TASK);
+
+        var targeted = deobfuscated(build.runner("resolveDeobf", "--offline").build().getOutput());
+        try (var jar = new JarFile(targeted.toFile())) {
+            var entry = jar.getJarEntry("access-transformed.txt");
+            assertThat(entry).as("the targeted jar was not transformed").isNotNull();
+            assertThat(new String(jar.getInputStream(entry).readAllBytes(),
+                    StandardCharsets.UTF_8)).isEqualTo("public net.test.mod");
+        }
+
+        Files.writeString(this.projectDir.resolve("mod_at.cfg"), "public net.test.absent");
+        var untargeted = deobfuscated(build.runner("resolveDeobf", "--offline").build().getOutput());
+        try (var jar = new JarFile(untargeted.toFile())) {
+            assertThat(jar.getJarEntry("access-transformed.txt")).as("an untargeted jar was transformed").isNull();
+        }
     }
 
     @Test

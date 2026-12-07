@@ -24,6 +24,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -84,12 +85,13 @@ class UserdevMaterializationTest extends BaseFunctionalTest {
         }
     }
 
-    private static Path loader(String output, String classpath) {
+    private static Path onClasspath(String output, String classpath, String name) {
         return output.lines()
-                .filter(line -> line.startsWith(classpath + " -> ") && line.endsWith("/cleanroom-userdev.jar"))
+                .filter(line -> line.startsWith(classpath + " -> ") && line.endsWith("/" + name))
                 .map(line -> Path.of(line.substring(classpath.length() + 4)))
                 .findFirst()
-                .orElseThrow(() -> new AssertionError("no loader on the " + classpath + " classpath:\n" + output));
+                .orElseThrow(() -> new AssertionError("no " + name + " on the " + classpath + " classpath:\n"
+                                + output));
     }
 
     @Test
@@ -121,8 +123,12 @@ class UserdevMaterializationTest extends BaseFunctionalTest {
         Files.writeString(this.projectDir.resolve("mod_at.cfg"), "public net.minecraft.Block");
         buildScript("1.2.0", "accessTransformers.from('mod_at.cfg')");
 
-        var first = file(resolve("1.2.0"), "CLASSES");
+        var resolved = resolve("1.2.0");
+        var first = file(resolved, "CLASSES");
         assertThat(read(first, "access-transformed.txt")).isEqualTo("public net.minecraft.Block");
+        assertThat(read(file(resolved, "LOADER"), "access-transformed.txt"))
+                .as("the loader's classes")
+                .isEqualTo("public net.minecraft.Block");
 
         var reused = file(resolve("1.2.0"), "CLASSES");
         assertThat(reused).as("the unchanged transform was not reused").isEqualTo(first);
@@ -188,13 +194,65 @@ class UserdevMaterializationTest extends BaseFunctionalTest {
         var output = runner("1.6.0", "resolveClasspaths").build().getOutput();
 
         var full = List.of("com/cleanroommc/Hook.class", "com/cleanroommc/Loader.class");
-        assertThat(entries(loader(output, "COMPILE"))).containsExactly("com/cleanroommc/Loader.class");
-        assertThat(entries(loader(output, "RUNTIME"))).isEqualTo(full);
+        assertThat(entries(onClasspath(output, "COMPILE",
+                "cleanroom-userdev.jar"))).containsExactly("com/cleanroommc/Loader.class");
+        assertThat(entries(onClasspath(output, "RUNTIME", "cleanroom-userdev.jar"))).isEqualTo(full);
         var resolved = resolvedFiles(output);
         assertThat(entries(file(resolved, "LOADER"))).as("a request without a visibility").isEqualTo(full);
         assertThat(entries(file(resolved, "SOURCES")))
                 .contains("com/cleanroommc/Loader.java")
                 .doesNotContain("com/cleanroommc/Hook.java");
+    }
+
+    @Test
+    void accessTransformersReachOnlyTheDependenciesThatOptIn() throws IOException {
+        UserdevFixture.seed(this.projectDir, "1.7.0");
+        var rules = "public net.test.Library\npublic net.test.Other\npublic net.test.Marked";
+        Files.writeString(this.projectDir.resolve("mod_at.cfg"), rules);
+        var libs = Files.createDirectories(this.projectDir.resolve("libs"));
+        Files.write(libs.resolve("library.jar"),
+                JarFixture.jar(Map.of("net/test/Library.class",
+                                JarFixture.classBytes("net/test/Library", "java/lang/Object")),
+                        Map.of()));
+        var other = libs.resolve("other.jar");
+        Files.write(other,
+                JarFixture.jar(Map.of("net/test/Other.class",
+                                JarFixture.classBytes("net/test/Other", "java/lang/Object")),
+                        Map.of()));
+        var module = Files.createDirectories(this.projectDir.resolve("repo/net/test/marked/1.0"));
+        Files.write(module.resolve("marked-1.0.jar"),
+                JarFixture.jar(Map.of("net/test/Marked.class",
+                                JarFixture.classBytes("net/test/Marked", "java/lang/Object")),
+                        Map.of()));
+        Files.writeString(module.resolve("marked-1.0.pom"),
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <project><modelVersion>4.0.0</modelVersion><groupId>net.test</groupId>
+                <artifactId>marked</artifactId><version>1.0</version></project>
+                """);
+        buildScript("1.7.0", "accessTransformers.from('mod_at.cfg')");
+        Files.writeString(this.projectDir.resolve("build.gradle"),
+                """
+                repositories { maven { url = file('repo') } }
+                dependencies {
+                    implementation accessTransform(files('libs/library.jar'))
+                    implementation accessTransform('net.test:marked:1.0')
+                    implementation files('libs/other.jar')
+                }
+                """,
+                StandardOpenOption.APPEND);
+
+        var output = runner("1.7.0", "resolveClasspaths").build().getOutput();
+
+        for (var classpath : List.of("COMPILE", "RUNTIME")) {
+            assertThat(read(onClasspath(output, classpath, "library.jar"), "access-transformed.txt"))
+                    .as(classpath)
+                    .isEqualTo(rules);
+            assertThat(read(onClasspath(output, classpath, "marked-1.0.jar"), "access-transformed.txt"))
+                    .as(classpath)
+                    .isEqualTo(rules);
+            assertThat(onClasspath(output, classpath, "other.jar")).as(classpath).isEqualTo(other);
+        }
     }
 
     private Map<String, Path> resolve(String version, String... extra) {

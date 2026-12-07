@@ -26,12 +26,14 @@ import com.sun.source.util.Trees;
 
 import net.minecraftforge.srgutils.IMappingFile;
 
+import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -40,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.zip.ZipFile;
 import javax.lang.model.element.Modifier;
 import javax.tools.JavaFileObject;
 import javax.tools.SimpleJavaFileObject;
@@ -115,6 +118,29 @@ public final class AccessTransformers {
             if (!transformed.equals(source)) {
                 Files.writeString(file, transformed, StandardCharsets.UTF_8);
             }
+        }
+    }
+
+    /**
+     * Whether a jar holds a class that access transformers change.
+     *
+     * @param ats access transformer files
+     * @param jar the jar to look in
+     * @return true when a rule targets a class in the jar
+     * @throws IOException if an access transformer or the jar cannot be read
+     */
+    public static boolean targets(Collection<File> ats, File jar) throws IOException {
+        var owners = new HashSet<String>();
+        for (var at : ats) {
+            for (var rule : parse(Files.readString(at.toPath()))) {
+                owners.add(rule.owner().replace('.', '/') + ".class");
+            }
+        }
+        if (owners.isEmpty()) {
+            return false;
+        }
+        try (var zip = new ZipFile(jar)) {
+            return owners.stream().anyMatch(owner -> zip.getEntry(owner) != null);
         }
     }
 

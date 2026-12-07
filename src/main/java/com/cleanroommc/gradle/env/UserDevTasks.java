@@ -163,6 +163,8 @@ public final class UserDevTasks {
                 userdev.getSrgToMcpPath());
         var deobf = project.getExtensions().getByType(DeobfExtension.class);
         deobf.useUserdev(userdev.getRawConfiguration());
+        deobf.getAccessTransformers().from(userdev.getAccessTransformers());
+        deobf.getAccessTransformerClasspath().from(ToolConfigs.get(project, "accesstransformer"));
         deobf.getJarInJar().set(bedrock);
         deobf.getSrgLibraries().from(hierarchy);
         deobf.getSrgLibraries()

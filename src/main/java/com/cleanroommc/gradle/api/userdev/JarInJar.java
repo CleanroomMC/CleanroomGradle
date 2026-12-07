@@ -10,6 +10,7 @@
 
 package com.cleanroommc.gradle.api.userdev;
 
+import com.cleanroommc.gradle.api.deobf.AccessTransformHandler;
 import com.cleanroommc.gradle.api.deobf.DeobfAttributes;
 import com.cleanroommc.gradle.api.deobf.DeobfHandler;
 import com.cleanroommc.gradle.api.ext.JijExtension;
@@ -150,6 +151,7 @@ public final class JarInJar {
         var jij = configurations.named(CONFIGURATION);
         var runtime = configurations.named(JavaPlugin.RUNTIME_CLASSPATH_CONFIGURATION_NAME);
         var handler = project.getDependencies().getExtensions().getByType(DeobfHandler.class);
+        var accessTransform = project.getDependencies().getExtensions().getByType(AccessTransformHandler.class);
         this.reports = project.getGradle().getSharedServices().registerIfAbsent("cleanroomJarInJar", Reports.class);
         var problems = this.reports;
         this.runtime = runtime;
@@ -164,7 +166,8 @@ public final class JarInJar {
                 copyAttribute(project, source, configuration.getAttributes(), key);
             }
             configuration.getAttributes().attribute(UserdevAttributes.MAPPINGS, UserdevAttributes.SRG);
-            // Inherited dependencies cannot be rewritten, so jij's are copied with deobf(...) undone
+            // Inherited dependencies cannot be rewritten, so jij's are copied with deobf(...) and accessTransform(...)
+            // undone
             configuration.withDependencies(dependencies -> {
                 for (var dependency : jij.get().getAllDependencies()) {
                     if (dependency instanceof FileCollectionDependency && handler.isDeobfuscated(dependency)) {
@@ -175,11 +178,25 @@ public final class JarInJar {
                                 "Declare the SRG-named file as jij files(...), and add implementation "
                                         + "deobf(files(...)) " + "for compilation.");
                     }
+                    if (dependency instanceof FileCollectionDependency
+                            && accessTransform.isAccessTransformed(dependency)) {
+                        var message = "jij accessTransform(files(...)) cannot be nested, because the files are "
+                                + "replaced by their access transformed copies before Jar-in-Jar sees them.";
+                        throw CleanroomProblems.throwing(problems.get().getProblems(),
+                                new InvalidUserDataException(message), CleanroomProblems.JIJ_ACCESS_TRANSFORMED_FILES,
+                                message,
+                                "Declare the file as jij files(...), and add implementation "
+                                        + "accessTransform(files(...)) for compilation.");
+                    }
                     if (dependency instanceof ExternalModuleDependency module) {
                         var copy = module.copy();
                         if (handler.isDeobfuscated(module)) {
                             copy.attributes(attributes -> attributes.attribute(DeobfAttributes.DEOBFUSCATED,
                                     DeobfAttributes.NONE));
+                        }
+                        if (accessTransform.isAccessTransformed(module)) {
+                            copy.attributes(attributes -> attributes.attribute(DeobfAttributes.ACCESS_TRANSFORMED,
+                                    false));
                         }
                         dependencies.add(copy);
                     } else if (dependency instanceof ModuleDependency module) {

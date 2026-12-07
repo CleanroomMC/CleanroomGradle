@@ -10,6 +10,8 @@
 
 package com.cleanroommc.gradle.api.ext;
 
+import com.cleanroommc.gradle.api.deobf.AccessTransformHandler;
+import com.cleanroommc.gradle.api.deobf.AccessTransformJar;
 import com.cleanroommc.gradle.api.deobf.DeobfAttributes;
 import com.cleanroommc.gradle.api.deobf.DeobfHandler;
 import com.cleanroommc.gradle.api.deobf.DeobfuscateJar;
@@ -48,12 +50,17 @@ public abstract class DeobfExtension {
         var dependencies = project.getDependencies();
         dependencies.getArtifactTypes().configureEach(type -> {
             if (type.getName().equals(ArtifactTypeDefinition.JAR_TYPE)) {
-                type.getAttributes().attribute(DeobfAttributes.DEOBFUSCATED, DeobfAttributes.NONE);
+                type.getAttributes()
+                        .attribute(DeobfAttributes.DEOBFUSCATED, DeobfAttributes.NONE)
+                        .attribute(DeobfAttributes.ACCESS_TRANSFORMED, false);
             }
         });
-        dependencies.getExtensions()
+        var deobf = dependencies.getExtensions()
                 .create("deobf", DeobfHandler.class, dependencies, project.getConfigurations(), objects,
                         project.files().builtBy(getMappings(), getSrgLibraries(), getRenamerClasspath()));
+        dependencies.getExtensions()
+                .create("accessTransform", AccessTransformHandler.class, dependencies, project.getConfigurations(),
+                        objects, deobf);
 
         // The renamer tool classpath is owned by the renamer plugin. Reading it off a never-executed
         // RenameJar keeps the transform on the exact artifact every other remap task uses.
@@ -69,9 +76,11 @@ public abstract class DeobfExtension {
             task.dependsOn(getMappings(), getSrgLibraries(), getRenamerClasspath());
         });
 
+        // Both transforms apply the access transformers, so neither takes a jar the other produced
         dependencies.registerTransform(DeobfuscateJar.class, spec -> {
             spec.getFrom()
                     .attribute(DeobfAttributes.DEOBFUSCATED, DeobfAttributes.NONE)
+                    .attribute(DeobfAttributes.ACCESS_TRANSFORMED, false)
                     .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
             spec.getTo()
                     .attribute(DeobfAttributes.DEOBFUSCATED, DeobfAttributes.MCP)
@@ -82,9 +91,23 @@ public abstract class DeobfExtension {
             parameters.getSrgLibraries().from(getSrgLibraries());
             parameters.getUserdevInputs().from(getUserdevInputs());
             parameters.getRenamerClasspath().from(getRenamerClasspath());
+            parameters.getAccessTransformers().from(getAccessTransformers());
+            parameters.getAccessTransformerClasspath().from(getAccessTransformerClasspath());
             parameters.getJavaLanguageVersion().set(Runtime.version().feature());
             parameters.getJavaVendor().set(System.getProperty("java.vendor"));
             parameters.getJarInJar().set(getJarInJar().convention(false));
+        });
+
+        dependencies.registerTransform(AccessTransformJar.class, spec -> {
+            spec.getFrom()
+                    .attribute(DeobfAttributes.DEOBFUSCATED, DeobfAttributes.NONE)
+                    .attribute(DeobfAttributes.ACCESS_TRANSFORMED, false)
+                    .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
+            spec.getTo()
+                    .attribute(DeobfAttributes.ACCESS_TRANSFORMED, true)
+                    .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
+            spec.getParameters().getAccessTransformers().from(getAccessTransformers());
+            spec.getParameters().getAccessTransformerClasspath().from(getAccessTransformerClasspath());
         });
 
         dependencies.registerTransform(ExtractUserdevDeobfInputs.class, spec -> {
@@ -134,6 +157,10 @@ public abstract class DeobfExtension {
     public abstract ConfigurableFileCollection getSrgLibraries();
 
     public abstract Property<Boolean> getJarInJar();
+
+    public abstract ConfigurableFileCollection getAccessTransformers();
+
+    public abstract ConfigurableFileCollection getAccessTransformerClasspath();
 
     public void useUserdev(Configuration userdev) {
         getUserdevInputs().from(userdev.getIncoming()

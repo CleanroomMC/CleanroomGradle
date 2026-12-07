@@ -11,8 +11,11 @@
 package com.cleanroommc.gradle.api.deobf;
 
 import com.cleanroommc.gradle.api.schema.UserdevConfig;
+import com.cleanroommc.gradle.api.userdev.AccessTransformers;
 import com.cleanroommc.gradle.api.userdev.JarInJar;
+import com.cleanroommc.gradle.api.userdev.UserdevArchive;
 import com.cleanroommc.gradle.api.util.Execs;
+import com.cleanroommc.gradle.api.util.IO;
 
 import org.gradle.api.InvalidUserDataException;
 import org.gradle.api.artifacts.transform.CacheableTransform;
@@ -87,6 +90,7 @@ public abstract class DeobfuscateJar implements TransformAction<DeobfuscateJar.P
 
         getArtifactDependencies().forEach(libraries::add);
         Execs.rename(getExecOperations(), parameters.getRenamerClasspath(), input, mappings, output, libraries);
+        accessTransform(output);
         if (parameters.getJarInJar().get()) {
             nested(input, outputs, baseName + "-deobf" + JarInJar.DEOBF_NESTED_SUFFIX + "/", mappings, libraries);
         }
@@ -94,6 +98,30 @@ public abstract class DeobfuscateJar implements TransformAction<DeobfuscateJar.P
 
     @Inject
     protected abstract ExecOperations getExecOperations();
+
+    /**
+     * Dev runs pair nested jars with their mod by path, so they are transformed in place here rather than by
+     * {@link AccessTransformJar}, which would move the mod away from them.
+     */
+    private void accessTransform(File jar) {
+        var ats = getParameters().getAccessTransformers().getFiles();
+        try {
+            if (!AccessTransformers.targets(ats, jar)) {
+                return;
+            }
+            var work = Files.createTempDirectory("deobf");
+            try {
+                var transformed = work.resolve("transformed.jar").toFile();
+                UserdevArchive.accessTransform(getExecOperations(), getParameters().getAccessTransformerClasspath(),
+                        jar, transformed, List.copyOf(ats), work.toFile());
+                IO.move(transformed.toPath(), jar.toPath());
+            } finally {
+                IO.deleteDirectory(work);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to access transform " + jar, e);
+        }
+    }
 
     /**
      * Extracts the mod's nested jars beside it, so dev runs can hand them to Bedrock as nested sources of the mod.
@@ -125,6 +153,7 @@ public abstract class DeobfuscateJar implements TransformAction<DeobfuscateJar.P
                 } finally {
                     Files.delete(raw);
                 }
+                accessTransform(output);
                 var metadata = zip.getEntry(name + JarInJar.METADATA);
                 if (metadata != null) {
                     try (var stream = zip.getInputStream(metadata)) {
@@ -153,6 +182,14 @@ public abstract class DeobfuscateJar implements TransformAction<DeobfuscateJar.P
 
         @Classpath
         ConfigurableFileCollection getRenamerClasspath();
+
+        /** Applied after renaming, to the jars that hold a class they target. */
+        @InputFiles
+        @PathSensitive(PathSensitivity.NONE)
+        ConfigurableFileCollection getAccessTransformers();
+
+        @Classpath
+        ConfigurableFileCollection getAccessTransformerClasspath();
 
         /** JVM identity rather than its executable path, so cached entries stay relocatable. */
         @Input

@@ -327,6 +327,38 @@ class JarInJarBuildTest extends BaseFunctionalTest {
     }
 
     @Test
+    void nestsTheOriginalJarOfAnAccessTransformedDependency() throws IOException {
+        var raw = module("atlib", "1.0", jar(classes("net/test/atlib/AtLib"), Map.of()));
+        Files.writeString(this.projectDir.resolve("mod_at.cfg"), "public net.test.atlib.AtLib");
+        workspace("""
+                  dependencies { jij accessTransform('net.test:atlib:1.0') }
+                  tasks.register('printCompile') {
+                      def files = configurations.compileClasspath.incoming.files
+                      doLast { files.each { println 'COMPILE ' + it } }
+                  }
+                  """);
+        var build = this.projectDir.resolve("build.gradle");
+        Files.writeString(build,
+                Files.readString(build)
+                        .replace("cleanroom.userdev('%s')".formatted(VERSION),
+                                "cleanroom.userdev('%s') { accessTransformers.from('mod_at.cfg') }".formatted(VERSION)));
+
+        var output = this.project.runner(args("reobfJar", "printCompile")).build().getOutput();
+        var compiled = output.lines()
+                .filter(line -> line.startsWith("COMPILE ") && line.endsWith("atlib-1.0.jar"))
+                .map(line -> Path.of(line.substring("COMPILE ".length())))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError(output));
+        try (var zip = new ZipFile(compiled.toFile())) {
+            assertThat(zip.getEntry("access-transformed.txt")).as("the compiled against copy").isNotNull();
+        }
+        try (var outer = new ZipFile(this.projectDir.resolve(OUTER).toFile()); var nested = outer.getInputStream(
+                outer.getEntry("META-INF/jij/net.test/atlib-1.0.jar"))) {
+            assertThat(nested.readAllBytes()).isEqualTo(Files.readAllBytes(raw));
+        }
+    }
+
+    @Test
     void failsOnAnMcpNamedLibrary() throws IOException {
         var uses = calling("net/test/mcp/Uses", "net/minecraft/Block", "getName", "()Ljava/lang/String;");
         module("mcplib", "1.0", jar(Map.of("net/test/mcp/Uses.class", uses), Map.of()));

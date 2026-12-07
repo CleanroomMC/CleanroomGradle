@@ -49,6 +49,8 @@ public final class CleanroomProblems {
     public static final ProblemId JIJ_OVERLAP = id("jij-overlap", "Nested jars share classes");
     public static final ProblemId JIJ_MCP_NAMED = id("jij-mcp-named", "Nested jar is MCP-named");
     public static final ProblemId JIJ_DEOBF_FILES = id("jij-deobf-files", "Jar-in-Jar of deobfuscated files");
+    public static final ProblemId JIJ_ACCESS_TRANSFORMED_FILES = id("jij-access-transformed-files",
+            "Jar-in-Jar of access transformed files");
     public static final ProblemId JIJ_SIDE = id("jij-side", "Nested jar is for the other side");
     public static final ProblemId JIJ_RANGE = id("jij-range", "Nested version outside its requested range");
     public static final ProblemId JIJ_UNNESTED = id("jij-unnested", "Dependency of a nested jar is not nested");

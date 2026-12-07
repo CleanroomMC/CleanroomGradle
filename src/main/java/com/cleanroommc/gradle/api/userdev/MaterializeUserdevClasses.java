@@ -82,9 +82,12 @@ public abstract class MaterializeUserdevClasses implements TransformAction<Mater
             var minecraftAt = work.resolve("minecraft-at.jar").toFile();
             UserdevArchive.accessTransform(getExecOperations(), getParameters().getAccessTransformerClasspath(),
                     minecraftSrg, minecraftAt, ats, work.toFile());
+            var loaderAt = work.resolve("loader-at.jar").toFile();
+            UserdevArchive.accessTransform(getExecOperations(), getParameters().getAccessTransformerClasspath(),
+                    loaderSrg, loaderAt, ats, work.toFile());
 
             rename(minecraftAt, minecraft, mappings, loaderSrg);
-            rename(loaderSrg, loader, mappings, minecraftSrg);
+            rename(loaderAt, loader, mappings, minecraftSrg);
             IO.deleteDirectory(work);
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to materialize classes from " + userdev, e);
