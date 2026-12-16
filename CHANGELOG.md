@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.30.0 - 2026-12-16
+
+### Feature
+
+- Make the primer class configurable, cover subpackages and set new defaults *[commit by [@Rongmario](https://github.com/Rongmario) in [a3a4c47](https://github.com/CleanroomMC/CleanroomGradle/commit/a3a4c4717d1ed0c6377b5748e43ecbf25f5c1a90)]*
+
+**Full Changelog**: https://github.com/CleanroomMC/CleanroomGradle/compare/0.29.0...0.30.0
+
 ## 0.29.0 - 2026-12-07
 
 ### Feature
