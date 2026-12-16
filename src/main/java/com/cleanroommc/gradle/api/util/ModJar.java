@@ -50,10 +50,8 @@ public final class ModJar {
     public static final String DIGEST_FILE = "META-INF/cleanroom.digest";
     public static final Pattern ID = Pattern.compile("[a-z][a-z0-9_]{1,63}");
 
-    private static final String[] ENTRYPOINTS = {
-            "com/cleanroommc/cleanroom/mod/Mod", "com/cleanroommc/cleanroom/mod/ClientMod",
-            "com/cleanroommc/cleanroom/mod/ServerMod", "com/cleanroommc/boot/primer/Primer"
-    };
+    private static final List<String> MOD_ENTRYPOINTS = List.of("com/cleanroommc/cleanroom/mod/Mod",
+            "com/cleanroommc/cleanroom/mod/ClientMod", "com/cleanroommc/cleanroom/mod/ServerMod");
     private static final String[] LABELS = { "Mod", "ClientMod", "ServerMod", "Primer" };
     private static final Pattern RANGE = Pattern.compile("[\\[(][^\\[\\]()]*[\\])](,[\\[(][^\\[\\]()]*[\\])])*");
     private static final Set<String> MOD_ONLY = Set.of("kind", "side", "network", "checkForTamper", "updates", "mixins",
@@ -186,9 +184,12 @@ public final class ModJar {
                 && value.getAsBoolean();
     }
 
-    public List<Finding> checkMod() {
+    /**
+     * @param primerClass the binary name of the interface a primer implements
+     */
+    public List<Finding> checkMod(String primerClass) {
         var findings = new ArrayList<Finding>();
-        var kinds = entrypoints(findings);
+        var kinds = entrypoints(primerClass.replace('.', '/'), findings);
         if (this.mod == null) {
             if (kinds != 0) {
                 findings.add(new Finding(CleanroomProblems.MOD_ENTRYPOINT,
@@ -287,10 +288,14 @@ public final class ModJar {
     }
 
     /**
-     * The entrypoint kinds the jar's concrete classes implement, as bits in {@link #ENTRYPOINTS} order.
+     * The entrypoint kinds the jar's concrete classes implement, as bits in {@link #LABELS} order.
      */
-    private int entrypoints(List<Finding> findings) {
+    private int entrypoints(String primer, List<Finding> findings) {
         var known = new HashMap<String, Integer>();
+        for (var bit = 0; bit < MOD_ENTRYPOINTS.size(); bit++) {
+            known.put(MOD_ENTRYPOINTS.get(bit), 1 << bit);
+        }
+        known.put(primer, 8);
         List<List<String>> found = List.of(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
         for (var entry : this.classes.entrySet()) {
             if ((entry.getValue().access() & (Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT)) != 0) {
@@ -334,11 +339,6 @@ public final class ModJar {
     private int kinds(String className, Map<String, Integer> known) {
         if (className == null) {
             return 0;
-        }
-        for (var bit = 0; bit < 4; bit++) {
-            if (ENTRYPOINTS[bit].equals(className)) {
-                return 1 << bit;
-            }
         }
         var cached = known.get(className);
         if (cached != null) {

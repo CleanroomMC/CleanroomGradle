@@ -170,13 +170,21 @@ public record UserdevConfig(int spec, Minecraft minecraft, Loader loader, Inputs
 
     public record Download(String url, String sha1) { }
 
-    public record Loader(String version, String forgeVersion, String group, String hiddenAnnotation) {
+    public record Loader(String version,
+            String forgeVersion,
+            String group,
+            String hiddenAnnotation,
+            String primerClass) {
 
         public static final String HIDDEN_ANNOTATION = "HideFromUserdev";
+        public static final String PRIMER_CLASS = "com.cleanroommc.cleanroom.boot.primer.Primer";
 
         public Loader {
             if (hiddenAnnotation == null) {
                 hiddenAnnotation = HIDDEN_ANNOTATION;
+            }
+            if (primerClass == null) {
+                primerClass = PRIMER_CLASS;
             }
         }
 

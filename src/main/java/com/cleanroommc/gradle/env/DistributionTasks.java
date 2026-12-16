@@ -390,6 +390,7 @@ public final class DistributionTasks {
             task.getServerSha1().set(minecraft.getVersionMeta().map(meta -> meta.download(VersionJson.SERVER).sha1()));
             task.getLoaderGroup().set(group);
             task.getHiddenAnnotation().set(loader.getHiddenAnnotation());
+            task.getPrimerClass().set(loader.getPrimerClass());
             task.getClientLaunchClass().set(clientLaunchClass);
             task.getServerLaunchClass().set(serverLaunchClass);
             task.getClientTweakClass().set(clientTweakClass);

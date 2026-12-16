@@ -32,7 +32,7 @@ class ModJarTest {
 
     private static final String MOD = "com/cleanroommc/cleanroom/mod/Mod";
     private static final String CLIENT_MOD = "com/cleanroommc/cleanroom/mod/ClientMod";
-    private static final String PRIMER = "com/cleanroommc/boot/primer/Primer";
+    private static final String PRIMER = "com/cleanroommc/cleanroom/boot/primer/Primer";
     private static final String MOD_JSON = "{\"id\": \"examplemod\", \"version\": \"1.0\"}";
 
     @TempDir Path directory;
@@ -64,7 +64,8 @@ class ModJarTest {
                 "example/B.class", type("example/B", 0, "java/lang/Object", MOD));
 
         assertThat(labels(ModJar.read(jar)
-                        .checkMod())).containsExactly("examplemod.jar holds more than one Mod: example.A, example.B");
+                        .checkMod(PRIMER))).containsExactly("examplemod.jar holds more than one Mod: example.A, "
+                        + "example.B");
     }
 
     @Test
@@ -73,8 +74,8 @@ class ModJarTest {
                 type("example/Both", 0, "java/lang/Object", MOD, CLIENT_MOD));
 
         assertThat(labels(ModJar.read(jar)
-                        .checkMod())).containsExactly("example.Both in examplemod.jar implements more than one of "
-                        + "Mod, ClientMod, ServerMod and Primer");
+                        .checkMod(PRIMER))).containsExactly("example.Both in examplemod.jar implements more than one "
+                        + "of " + "Mod, ClientMod, ServerMod and Primer");
     }
 
     @Test
@@ -83,7 +84,7 @@ class ModJarTest {
                 type("example/Base", Opcodes.ACC_ABSTRACT, "java/lang/Object", MOD), "example/Impl.class",
                 type("example/Impl", 0, "example/Base"));
 
-        assertThat(ModJar.read(jar).checkMod()).isEmpty();
+        assertThat(ModJar.read(jar).checkMod(PRIMER)).isEmpty();
     }
 
     @Test
@@ -91,8 +92,8 @@ class ModJarTest {
         var jar = jar("example/A.class", type("example/A", 0, "java/lang/Object", MOD));
 
         assertThat(labels(ModJar.read(jar)
-                        .checkMod())).containsExactly("examplemod.jar holds a Mod, ClientMod, ServerMod or Primer "
-                        + "and no mod.json");
+                        .checkMod(PRIMER))).containsExactly("examplemod.jar holds a Mod, ClientMod, ServerMod or "
+                        + "Primer " + "and no mod.json");
     }
 
     @Test
@@ -101,7 +102,7 @@ class ModJarTest {
         var jar = jar("META-INF/MANIFEST.MF", manifest, "mcmod.info", "[]");
 
         var read = ModJar.read(jar);
-        assertThat(read.checkMod()).isEmpty();
+        assertThat(read.checkMod(PRIMER)).isEmpty();
         assertThat(read.accessTransformers()).containsExactly("forge_at.cfg");
     }
 
@@ -111,7 +112,7 @@ class ModJarTest {
         var jar = jar("META-INF/MANIFEST.MF", manifest, "mod.json",
                 "{\"id\": \"examplemod\", \"version\": \"${mod_version}\", \"primer\": {}}", "stratum.json", "{}");
 
-        var findings = ModJar.read(jar).checkMod();
+        var findings = ModJar.read(jar).checkMod(PRIMER);
 
         assertThat(labels(findings)).containsExactly("examplemod.jar holds both mod.json and stratum.json",
                 "ModType in examplemod.jar is ignored beside mod.json",
@@ -134,7 +135,7 @@ class ModJarTest {
         var jar = jar("mod.json", "{\"id\": \"examplemod\", \"version\": \"unspecified\"}");
 
         assertThat(labels(ModJar.read(jar)
-                        .checkMod())).containsExactly("mod.json in examplemod.jar: $.version is 'unspecified'");
+                        .checkMod(PRIMER))).containsExactly("mod.json in examplemod.jar: $.version is 'unspecified'");
     }
 
     @Test
@@ -142,7 +143,7 @@ class ModJarTest {
         var jar = jar("mod.json", "{\"id\": \"examplemod\", \"version\": \"1.0\", \"primer\": {}}",
                 "example/Boot.class", type("example/Boot", 0, "java/lang/Object", PRIMER));
 
-        assertThat(ModJar.read(jar).checkMod()).isEmpty();
+        assertThat(ModJar.read(jar).checkMod(PRIMER)).isEmpty();
     }
 
     @Test
@@ -169,7 +170,7 @@ class ModJarTest {
                 """);
 
         assertThat(labels(ModJar.read(jar)
-                        .checkMod())).containsExactly("mod.json in examplemod.jar: $.id 'Example' must match "
+                        .checkMod(PRIMER))).containsExactly("mod.json in examplemod.jar: $.id 'Example' must match "
                         + "[a-z][a-z0-9_]{1,63}",
                 "mod.json in examplemod.jar: $.requires.jei '4.16' must be '*' or a range",
                 "mod.json in examplemod.jar: $.network requires the mod on the server, where 'side' keeps it from "
@@ -200,7 +201,7 @@ class ModJarTest {
                 """);
 
         assertThat(labels(ModJar.read(jar)
-                        .checkMod())).containsExactly("mod.json in examplemod.jar: $.name must be a string",
+                        .checkMod(PRIMER))).containsExactly("mod.json in examplemod.jar: $.name must be a string",
                 "mod.json in examplemod.jar: $.requires.jei.order 'first' must be one of [after, before, none]",
                 "mod.json in examplemod.jar: $.side 'Client' must be one of [both, client, server]",
                 "mod.json in examplemod.jar: $.authors[0].name is required",

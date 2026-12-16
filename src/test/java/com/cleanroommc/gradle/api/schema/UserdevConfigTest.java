@@ -42,7 +42,7 @@ class UserdevConfigTest {
     private static UserdevConfig valid() {
         var download = new UserdevConfig.Download("https://example.invalid/a.jar", "sha1");
         return new UserdevConfig(1, new UserdevConfig.Minecraft("1.12.2", download, download),
-                new UserdevConfig.Loader("0.7.0-alpha", "14.23.5.2860", "com.cleanroommc", null),
+                new UserdevConfig.Loader("0.7.0-alpha", "14.23.5.2860", "com.cleanroommc", null, null),
                 new UserdevConfig.Inputs("mcp:config:1", "mcp:names:1", "patches:initial:1",
                         Map.of("accesstransformer", "t:at:1", "decompiler", "t:dec:1", "mergetool", "t:merge:1")),
                 new UserdevConfig.Layout("a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "q", List.of(),

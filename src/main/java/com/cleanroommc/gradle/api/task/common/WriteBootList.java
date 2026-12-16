@@ -43,12 +43,13 @@ import java.util.TreeSet;
 /**
  * Writes {@code META-INF/cleanroom/boot.list}.
  * Boot packages and classes come from the {@link #getAnnotation() annotation}
- * on each {@code package-info} and class.
+ * on each {@code package-info} and class. A marked package takes every package below it with it.
  */
 @CacheableTask
 public abstract class WriteBootList extends DefaultTask {
 
     public static final String PATH = "META-INF/cleanroom/boot.list";
+    public static final String BOOT_ANNOTATION = "com.cleanroommc.cleanroom.boot.util.Boot";
 
     private static boolean marked(ClassModel model, String descriptor) {
         return model.findAttribute(Attributes.runtimeInvisibleAnnotations())
@@ -89,7 +90,7 @@ public abstract class WriteBootList extends DefaultTask {
                 });
 
         String descriptor = ClassDesc.of(getAnnotation().get()).descriptorString();
-        var packages = new TreeSet<String>();
+        var markedPackages = new ArrayList<String>();
         var marked = new ArrayList<String>();
         for (var entry : files.entrySet()) {
             String name = entry.getKey();
@@ -103,13 +104,20 @@ public abstract class WriteBootList extends DefaultTask {
                 continue;
             }
             if (name.endsWith("/package-info")) {
-                packages.add(name.substring(0, name.lastIndexOf('/')));
+                markedPackages.add(name.substring(0, name.lastIndexOf('/') + 1));
             } else if (model.findAttribute(Attributes.nestHost()).isPresent()) {
                 throw new GradleException("@" + getAnnotation().get() + " goes on top-level classes, " + name
                                 + " is nested");
             } else {
                 marked.add(name);
             }
+        }
+        var packages = new TreeSet<String>();
+        for (String marker : markedPackages) {
+            files.keySet()
+                    .stream()
+                    .filter(name -> name.startsWith(marker))
+                    .forEach(name -> packages.add(name.substring(0, name.lastIndexOf('/'))));
         }
         var classes = new TreeSet<String>();
         for (String top : marked) {

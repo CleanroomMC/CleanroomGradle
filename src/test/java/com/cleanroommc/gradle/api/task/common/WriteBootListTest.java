@@ -53,6 +53,20 @@ class WriteBootListTest {
     }
 
     @Test
+    void aMarkedPackageCoversThePackagesBelowIt() throws IOException {
+        write("example/boot/package-info", true, null);
+        write("example/boot/Unmarked", false, null);
+        write("example/boot/deep/er/Unmarked", false, null);
+        write("example/bootleg/Game", false, null);
+
+        task().write();
+
+        assertThat(Files.readAllLines(directory.resolve("out")
+                        .resolve(WriteBootList.PATH))).containsExactly("library a-1.0.jar", "library b-1.0.jar",
+                "package example/boot", "package example/boot/deep/er", "resource log4j2.xml");
+    }
+
+    @Test
     void refusesAMarkedNestedClass() throws IOException {
         write("game/Outer", false, null);
         write("game/Outer$Inner", true, "game/Outer");

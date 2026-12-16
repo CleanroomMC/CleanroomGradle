@@ -16,6 +16,7 @@ import com.cleanroommc.gradle.api.util.ModJar;
 import org.gradle.api.Action;
 import org.gradle.api.Task;
 import org.gradle.api.problems.Problems;
+import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.bundling.AbstractArchiveTask;
 
 import java.io.IOException;
@@ -39,6 +40,8 @@ public abstract class CheckJar implements Action<Task> {
     @Inject
     public abstract Problems getProblems();
 
+    public abstract Property<String> getPrimerClass();
+
     @Override
     public void execute(Task task) {
         var path = ((AbstractArchiveTask) task).getArchiveFile().get().getAsFile().toPath();
@@ -48,7 +51,7 @@ public abstract class CheckJar implements Action<Task> {
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to read " + path, e);
         }
-        var findings = this.stratum ? jar.checkStratum() : jar.checkMod();
+        var findings = this.stratum ? jar.checkStratum() : jar.checkMod(getPrimerClass().get());
         if (!findings.isEmpty()) {
             throw CleanroomProblems.failing(getProblems(), this.buildFile, "Cleanroom would reject " + jar.name() + ":",
                     findings);

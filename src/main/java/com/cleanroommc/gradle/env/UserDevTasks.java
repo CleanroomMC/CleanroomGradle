@@ -128,11 +128,14 @@ public final class UserDevTasks {
                         .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.COMPILE)));
 
         var buildFile = project.getBuildFile().getAbsolutePath();
+        var primerClass = userdev.getConfig().map(config -> config.loader().primerClass());
         var checkModJar = project.getObjects().newInstance(CheckJar.class, false, buildFile);
+        checkModJar.getPrimerClass().set(primerClass);
         var jar = project.getTasks().named("jar", Jar.class);
         jar.configure(task -> {
             task.getArchiveClassifier().convention("mcp");
             task.getInputs().property("cleanroomBedrock", bedrock);
+            task.getInputs().property("cleanroomPrimerClass", primerClass);
             task.doLast("checkModJar", archive -> {
                 if (bedrock.get()) {
                     checkModJar.execute(archive);
