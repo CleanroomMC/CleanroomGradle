@@ -11,6 +11,7 @@
 package com.cleanroommc.gradle.api.userdev;
 
 import com.cleanroommc.gradle.api.schema.UserdevConfig;
+import com.cleanroommc.gradle.api.source.ScalaVersionValueSource;
 import com.cleanroommc.gradle.api.source.UserdevConfigValueSource;
 import com.cleanroommc.gradle.api.util.Configurations;
 import com.cleanroommc.gradle.api.util.dist.Repository;
@@ -36,6 +37,7 @@ public final class UserdevDependency implements ProviderConvertible<ExternalModu
     private final ConfigurableFileCollection accessTransformers;
     private final Provider<RegularFile> rawArtifact;
     private final Provider<UserdevConfig> config;
+    private final Provider<String> scalaVersion;
     private final Configuration rawConfiguration;
     private final Configuration universal;
 
@@ -71,6 +73,8 @@ public final class UserdevDependency implements ProviderConvertible<ExternalModu
         });
         this.config = this.rawArtifact.flatMap(artifact -> project.getProviders()
                 .of(UserdevConfigValueSource.class, spec -> spec.getParameters().getUserdevJar().set(artifact)));
+        this.scalaVersion = this.rawArtifact.flatMap(artifact -> project.getProviders()
+                .of(ScalaVersionValueSource.class, spec -> spec.getParameters().getUserdevJar().set(artifact)));
         this.rawConfiguration = metadata;
         this.universal = project.getConfigurations()
                 .detachedConfiguration(project.getDependencies()
@@ -97,6 +101,10 @@ public final class UserdevDependency implements ProviderConvertible<ExternalModu
 
     public Provider<UserdevConfig> getConfig() {
         return this.config;
+    }
+
+    public Provider<String> getScalaVersion() {
+        return this.scalaVersion;
     }
 
     public Provider<Boolean> supportsBedrock() {

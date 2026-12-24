@@ -10,11 +10,14 @@
 
 package com.cleanroommc.gradle.api.ext;
 
+import com.cleanroommc.gradle.api.source.ScalaVersionValueSource;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
 import org.gradle.api.Action;
+import org.gradle.api.InvalidUserDataException;
 import org.gradle.api.provider.ListProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.provider.Provider;
@@ -36,6 +39,10 @@ public abstract class ModSpec extends StratumSpec {
     public abstract Property<String> getSide();
 
     public abstract Property<Boolean> getCheckForTamper();
+
+    public abstract Property<Boolean> getScala();
+
+    public abstract Property<String> getScalaVersion();
 
     public abstract ListProperty<String> getMixins();
 
@@ -71,6 +78,7 @@ public abstract class ModSpec extends StratumSpec {
     @Override
     protected JsonElement member(String key) {
         return switch (key) {
+            case "requires" -> requires(super.member(key));
             case "updates" -> string(getUpdates());
             case "kind" -> string(getKind());
             case "side" -> string(getSide());
@@ -83,6 +91,21 @@ public abstract class ModSpec extends StratumSpec {
             case "instance" -> strings(getInstance());
             default -> super.member(key);
         };
+    }
+
+    private JsonElement requires(JsonElement declared) {
+        if (!getScala().getOrElse(false)) {
+            return declared;
+        }
+        var requires = declared == null ? new JsonObject() : declared.getAsJsonObject();
+        if (!requires.has(ScalaVersionValueSource.SCALA_PROVIDER)) {
+            var version = getScalaVersion().getOrNull();
+            if (version == null) {
+                throw new InvalidUserDataException("scala = true requires a Cleanroom version that ships the Scala provider.");
+            }
+            requires.addProperty(ScalaVersionValueSource.SCALA_PROVIDER, "[" + version + ",)");
+        }
+        return requires;
     }
 
     public abstract static class Network {

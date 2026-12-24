@@ -239,6 +239,7 @@ cleanroom {
 - `writeModDescriptor` writes the file into the main resources. Unset members are left out.
 - `version` defaults to the project version.
 - `accessTransformers` defaults to the userdev `accessTransformers` files that sit at `META-INF/<name>` in the main resources.
+- `scala = true` is for a mod written in Scala 3. It adds `scala` to `requires`, from the version the selected Cleanroom ships upwards, and turns on Cleanroom's Scala provider in `runClient` and `runServer`, which is off otherwise. It adds the libraries the provider supplies, `scala3-library_3` and `scala-parser-combinators_3`, to `implementation`, so dev runs use those jars in place of downloading their own. Apply Gradle's `scala` plugin yourself and compile with Java 17 or newer. `compileJava` fails when a dependency needs a newer version of these libraries than Cleanroom supplies.
 - The block and a hand-written `mod.json` together fail the build.
 - A hand-written `mod.json` or `stratum.json` at the resources root has `${version}` replaced with the project version. Nothing else is expanded, and `mcmod.info` is untouched.
 

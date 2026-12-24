@@ -233,6 +233,103 @@ class UserdevMaterializationTest extends BaseFunctionalTest {
                 .doesNotContain("com/cleanroommc/Hook.java");
     }
 
+    @Test
+    void scalaRequiresAProviderInTheSelectedCleanroom() throws IOException {
+        UserdevFixture.seed(this.projectDir, "1.10.0");
+        buildScript("1.10.0", "");
+        Files.writeString(this.projectDir.resolve("build.gradle"),
+                "\ncleanroom.mod { id = 'examplemod'; version = '1.0.0'; scala = true }\n", StandardOpenOption.APPEND);
+
+        var failure = runner("1.10.0", "writeModDescriptor").buildAndFail().getOutput();
+        assertThat(failure).contains("scala = true requires a Cleanroom version that ships the Scala provider");
+    }
+
+    @Test
+    void aDependencyNeedingANewerScalaThanCleanroomFails() throws IOException {
+        var spec = new UserdevFixture.Spec();
+        spec.loaderClasses.put("META-INF/cleanroom/builtin-mods.json",
+                "[{\"id\": \"scala\", \"version\": \"3.10.0\"}]".getBytes(StandardCharsets.UTF_8));
+        UserdevFixture.seed(this.projectDir, "1.10.0", spec);
+        buildScript("1.10.0", "");
+        publish("org.scala-lang", "scala3-library_3", "3.10.0", "");
+        publish("org.scala-lang", "scala3-library_3", "3.11.0", "");
+        publish("org.scala-lang.modules", "scala-parser-combinators_3", "2.5.0", "");
+        publish("net.test", "addon", "1.0",
+                "<dependencies><dependency><groupId>org.scala-lang</groupId>"
+                        + "<artifactId>scala3-library_3</artifactId><version>3.11.0</version></dependency></dependencies>");
+        var script = this.projectDir.resolve("build.gradle");
+        Files.writeString(script,
+                """
+
+                repositories { maven { url = 'repo' } }
+                cleanroom.mod { id = 'examplemod'; version = '1.0.0'; scala = true }
+                """,
+                StandardOpenOption.APPEND);
+        runner("1.10.0", "checkScalaVersion").build();
+
+        Files.writeString(script, "\ndependencies { runtimeOnly 'net.test:addon:1.0' }\n", StandardOpenOption.APPEND);
+
+        var failure = runner("1.10.0", "compileJava").buildAndFail().getOutput();
+        assertThat(failure).contains("org.scala-lang:scala3-library_3 resolved to 3.11.0, Cleanroom supplies 3.10.0",
+                "Requested by net.test:addon:1.0.",
+                "Update Cleanroom to a version that supplies 3.11.0");
+    }
+
+    private void publish(String group, String artifact, String version, String dependencies) throws IOException {
+        var module = Files.createDirectories(this.projectDir.resolve("repo/" + group.replace('.', '/') + "/" + artifact
+                + "/" + version));
+        Files.writeString(module.resolve(artifact + "-" + version + ".pom"),
+                "<project><modelVersion>4.0.0</modelVersion><groupId>%s</groupId><artifactId>%s</artifactId>"
+                        .formatted(group, artifact)
+                        + "<version>%s</version>%s</project>".formatted(version, dependencies));
+        Files.write(module.resolve(artifact + "-" + version + ".jar"), legacyJar("net/test/Stub", "java/lang/Object"));
+    }
+
+    @Test
+    void onlyAScalaModRequiresAndGetsTheScalaProvider() throws IOException {
+        var spec = new UserdevFixture.Spec();
+        spec.loaderClasses.put("META-INF/cleanroom/builtin-mods.json",
+                "[{\"id\": \"forge\", \"version\": \"14\"}, {\"id\": \"scala\", \"version\": \"3.10.0\"}]".getBytes(StandardCharsets.UTF_8));
+        UserdevFixture.seed(this.projectDir, "1.10.0", spec);
+        buildScript("1.10.0", "");
+        var script = this.projectDir.resolve("build.gradle");
+        Files.writeString(script,
+                """
+
+                tasks.register('printScala') {
+                    def values = [runClient, runServer].collect { it.systemProperties['cleanroom.scala'].toString() }
+                    doLast { println 'SCALA -> ' + values }
+                }
+                tasks.register('printScalaLibraries') {
+                    def values = configurations.implementation.allDependencies
+                            .findAll { it.group?.startsWith('org.scala-lang') }
+                            .collect { it.name + ':' + it.version }
+                    doLast { println 'LIBRARIES -> ' + values }
+                }
+                """,
+                StandardOpenOption.APPEND);
+        assertThat(runner("1.10.0", "printScala").build().getOutput()).contains("SCALA -> [false, false]");
+
+        Files.writeString(script,
+                "\ncleanroom.mod { id = 'examplemod'; version = '1.0.0'; requires 'jei', '[4.16,)' }\n",
+                StandardOpenOption.APPEND);
+        assertThat(runner("1.10.0", "printScala", "printScalaLibraries").build().getOutput())
+                .contains("SCALA -> [false, false]", "LIBRARIES -> []");
+
+        Files.writeString(script, "\ncleanroom.mod { scala = true }\n", StandardOpenOption.APPEND);
+
+        assertThat(runner("1.10.0", "printScalaLibraries").build().getOutput())
+                .contains("LIBRARIES -> [scala3-library_3:3.10.0, scala-parser-combinators_3:2.5.0]");
+
+        assertThat(runner("1.10.0", "printScala", "processResources")
+                        .build()
+                        .getOutput()).contains("SCALA -> [true, true]");
+        assertThat(this.projectDir.resolve("build/resources/main/mod.json"))
+                .content()
+                .contains("\"jei\": \"[4.16,)\"", "\"scala\": \"[3.10.0,)\"")
+                .doesNotContain("true");
+    }
+
     /**
      * A mod's published metadata brings the userdev into configurations that ask for nothing but its stage.
      */

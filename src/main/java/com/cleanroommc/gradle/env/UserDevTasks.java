@@ -29,6 +29,7 @@ import com.cleanroommc.gradle.api.userdev.MaterializeUserdevSources;
 import com.cleanroommc.gradle.api.userdev.PrepareUserdev;
 import com.cleanroommc.gradle.api.userdev.SelectPrepared;
 import com.cleanroommc.gradle.api.userdev.SelectUserdevClasses;
+import com.cleanroommc.gradle.api.userdev.CheckScalaVersion;
 import com.cleanroommc.gradle.api.userdev.StripHiddenFromDependency;
 import com.cleanroommc.gradle.api.userdev.StripHiddenFromUserdev;
 import com.cleanroommc.gradle.api.userdev.UserdevAttributes;
@@ -93,6 +94,7 @@ import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.attribute.FileTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.zip.ZipFile;
 
@@ -100,6 +102,8 @@ public final class UserDevTasks {
 
     private static final String RUNS_GROUP = "cleanroom runs";
     private static final String HIERARCHY_CONFIGURATION = "_cleanroomUserdevHierarchy";
+    // Matches the version Cleanroom's ScalaProvider downloads, the userdev does not name it
+    private static final String SCALA_PARSER_COMBINATORS = "2.5.0";
 
     public final NamedDomainObjectProvider<Configuration> clientExtra;
     public final NamedDomainObjectProvider<Configuration> serverExtra;
@@ -313,9 +317,52 @@ public final class UserDevTasks {
             });
         }
 
+        var scala = project.getObjects().property(Boolean.class).convention(false);
+        // Gradle picks the Scala compiler's version from scala3-library_3, which brings scala-library along
+        var scalaLibraries = scala.filter(enabled -> enabled)
+                .flatMap(_ -> userdev.getScalaVersion())
+                .map(scalaVersion -> List.<Dependency>of(
+                        project.getDependencyFactory().create("org.scala-lang", "scala3-library_3", scalaVersion),
+                        project.getDependencyFactory()
+                                .create("org.scala-lang.modules", "scala-parser-combinators_3",
+                                        SCALA_PARSER_COMBINATORS)))
+                .orElse(List.of());
+        // Cleanroom takes Scala off the classpath when it is there, so a debugger sees the jars the IDE indexes
+        project.getConfigurations()
+                .named(JavaPlugin.IMPLEMENTATION_CONFIGURATION_NAME)
+                .configure(configuration -> configuration.getDependencies().addAllLater(scalaLibraries));
         cleanroom.onDescriptorDeclared(declared -> {
-            project.afterEvaluate(_ -> userdev.requireBedrock("cleanroom.mod { }"));
+            project.afterEvaluate(_ -> {
+                userdev.requireBedrock("cleanroom.mod { }");
+                var scalaVersion = userdev.getScalaVersion().getOrNull();
+                if (!scala.get() || scalaVersion == null) {
+                    return;
+                }
+                var check = Tasks.register(project, "checkScalaVersion", CheckScalaVersion.class);
+                check.configure(task -> {
+                    task.setDescription("Fails when a dependency needs a newer Scala than Cleanroom supplies.");
+                    task.getSupplied()
+                            .set(Map.of("org.scala-lang:scala-library", scalaVersion, "org.scala-lang:scala3-library_3",
+                                    scalaVersion, "org.scala-lang.modules:scala-parser-combinators_3",
+                                    SCALA_PARSER_COMBINATORS));
+                    for (var name : List.of(JavaPlugin.COMPILE_CLASSPATH_CONFIGURATION_NAME,
+                            JavaPlugin.RUNTIME_CLASSPATH_CONFIGURATION_NAME)) {
+                        task.getRoots()
+                                .add(project.getConfigurations()
+                                        .named(name)
+                                        .flatMap(configuration -> configuration.getIncoming()
+                                                .getResolutionResult()
+                                                .getRootComponent()));
+                    }
+                    task.getBuildFile().set(buildFile);
+                });
+                project.getTasks()
+                        .named(JavaPlugin.COMPILE_JAVA_TASK_NAME)
+                        .configure(task -> task.dependsOn(check));
+            });
             var spec = (ModSpec) declared;
+            scala.set(spec.getScala().convention(false));
+            spec.getScalaVersion().convention(userdev.getScalaVersion());
             var output = project.getLayout().getBuildDirectory().dir("cleanroom/descriptor");
             // The block's own output is a resources directory too, and never a hand-written descriptor
             var resourceDirectories = project.provider(() -> main.get()
@@ -353,6 +400,7 @@ public final class UserDevTasks {
         var mcpToSrgFile = project.files(this.extractMcpToSrg.flatMap(ExtractUserdevFile::getOutput));
         Action<RunMinecraft> modRun = task -> {
             task.dependsOn(main.map(SourceSet::getClassesTaskName));
+            task.systemProperty("cleanroom.scala", scala);
             jij.listForRun(task, main, caches.getLocalDirectory().file("jij/" + task.getName() + ".mf"), mcpToSrgFile);
         };
         this.runClient = registerRun(project, cleanroom, userdev, vanilla, Side.CLIENT, srgToMcp, project.files(
@@ -488,7 +536,7 @@ public final class UserDevTasks {
             var extra = sideConfiguration(project, userdev,
                     side.isClient() ? UserdevAttributes.CLIENT_EXTRA : UserdevAttributes.SERVER_EXTRA);
             registerRun(project, cleanroom, userdev, vanilla, side, mappings, project.files(game, jar, extra, natives),
-                    _ -> { });
+                    task -> task.systemProperty("cleanroom.scala", false));
         }
     }
 

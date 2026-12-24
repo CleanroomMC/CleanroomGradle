@@ -63,6 +63,7 @@ public final class CleanroomProblems {
             "Descriptor declared in the buildscript and in the resources");
     public static final ProblemId JAR_CONTENT = id("jar-content", "Mod or stratum jar content Cleanroom rejects");
     public static final ProblemId STRATUM_PROJECT = id("stratum-project", "Invalid stratum project");
+    public static final ProblemId SCALA_VERSION = id("scala-version", "Scala newer than Cleanroom supplies");
 
     private static final String DESCRIPTORS_DOCS = "https://github.com/CleanroomMC/CleanroomGradle#mod-descriptors";
 

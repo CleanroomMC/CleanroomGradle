@@ -37,6 +37,11 @@ class RunMinecraftTest extends BaseFunctionalTest {
                 package exiter;
                 public final class Exiter {
                     public static void main(String[] args) {
+                        for (var entry : System.getProperty("java.class.path").split(java.io.File.pathSeparator)) {
+                            if (!new java.io.File(entry).exists()) {
+                                System.exit(2);
+                            }
+                        }
                         System.exit(Integer.parseInt(args[args.length - 1]));
                     }
                 }
@@ -57,7 +62,8 @@ class RunMinecraftTest extends BaseFunctionalTest {
                                      getUUID().set('00000000-0000-0000-0000-000000000000')
                                      vanillaAssetsLocation = layout.buildDirectory.dir('assets')
                                      mainClass = 'exiter.Exiter'
-                                     classpath = files(exiterJar)
+                                     // Gradle leaves a source set's folder for a language it has no sources of on the classpath
+                                     classpath = files(exiterJar, layout.buildDirectory.dir('classes/java/absent'))
                                      args code.toString()
                                  }
                              }
