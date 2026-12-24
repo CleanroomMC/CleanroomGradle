@@ -40,6 +40,10 @@ public final class UserdevAttributes {
 
     /** Artifact type of the directory {@link PrepareUserdev} produces. */
     public static final String PREPARED_TYPE = "cleanroom-userdev-prepared";
+    /** Artifact type of the directory {@link MaterializeUserdevClasses} produces. */
+    public static final String CLASSES_TYPE = "cleanroom-userdev-classes";
+    /** Artifact type of what {@link IndexHiddenApi} produces. */
+    public static final String HIDDEN_TYPE = "cleanroom-userdev-hidden";
     /** Artifact type of patched Minecraft in SRG names. */
     public static final String SRG_TYPE = "cleanroom-userdev-srg";
 
@@ -60,7 +64,11 @@ public final class UserdevAttributes {
 
         @Override
         public void execute(CompatibilityCheckDetails<String> details) {
-            if (ANY.equals(details.getProducerValue())) {
+            // Compiling takes the detour through StripHiddenFromDependency
+            // DeobfuscateJar asks for it
+            // Loader is only there as RUNTIME
+            if (ANY.equals(details.getProducerValue()) && !COMPILE.equals(details.getConsumerValue())
+                    || ANY.equals(details.getConsumerValue()) && RUNTIME.equals(details.getProducerValue())) {
                 details.compatible();
             }
         }

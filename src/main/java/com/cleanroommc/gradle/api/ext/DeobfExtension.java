@@ -17,6 +17,7 @@ import com.cleanroommc.gradle.api.deobf.DeobfHandler;
 import com.cleanroommc.gradle.api.deobf.DeobfuscateJar;
 import com.cleanroommc.gradle.api.deobf.ExtractUserdevDeobfInputs;
 import com.cleanroommc.gradle.api.task.Tasks;
+import com.cleanroommc.gradle.api.userdev.UserdevAttributes;
 import com.cleanroommc.gradle.api.util.CleanroomProblems;
 
 import org.gradle.api.InvalidUserDataException;
@@ -52,7 +53,8 @@ public abstract class DeobfExtension {
             if (type.getName().equals(ArtifactTypeDefinition.JAR_TYPE)) {
                 type.getAttributes()
                         .attribute(DeobfAttributes.DEOBFUSCATED, DeobfAttributes.NONE)
-                        .attribute(DeobfAttributes.ACCESS_TRANSFORMED, false);
+                        .attribute(DeobfAttributes.ACCESS_TRANSFORMED, false)
+                        .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.ANY);
             }
         });
         var deobf = dependencies.getExtensions()
@@ -77,8 +79,10 @@ public abstract class DeobfExtension {
         });
 
         // Both transforms apply the access transformers, so neither takes a jar the other produced
+        // What the loader hides comes off last, so neither takes a stripped jar
         dependencies.registerTransform(DeobfuscateJar.class, spec -> {
             spec.getFrom()
+                    .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.ANY)
                     .attribute(DeobfAttributes.DEOBFUSCATED, DeobfAttributes.NONE)
                     .attribute(DeobfAttributes.ACCESS_TRANSFORMED, false)
                     .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
@@ -100,6 +104,7 @@ public abstract class DeobfExtension {
 
         dependencies.registerTransform(AccessTransformJar.class, spec -> {
             spec.getFrom()
+                    .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.ANY)
                     .attribute(DeobfAttributes.DEOBFUSCATED, DeobfAttributes.NONE)
                     .attribute(DeobfAttributes.ACCESS_TRANSFORMED, false)
                     .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);

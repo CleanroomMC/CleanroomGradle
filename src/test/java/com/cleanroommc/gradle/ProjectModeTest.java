@@ -12,7 +12,11 @@ package com.cleanroommc.gradle;
 
 import org.junit.jupiter.api.Test;
 
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Opcodes;
+
 import java.io.IOException;
+import java.nio.file.Files;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -141,6 +145,44 @@ class ProjectModeTest extends BaseFunctionalTest {
         PluginBuild.notScheduled(first, "genBinPatches");
         assertThat(first).contains("Configuration cache entry stored");
         PluginBuild.reused(this.project.runner("remapSrg2Mcp", "userdevJar", "--dry-run").build().getOutput());
+    }
+
+    @Test
+    void theCommittedDiffIsCheckedAgainstTheLoader() throws IOException {
+        this.project.loader("");
+        PluginBuild.notScheduled(this.project.runner("check", "--dry-run").build().getOutput(), "checkUserdevDiff");
+
+        var classes = Files.createDirectories(this.projectDir.resolve("loader/net/test"));
+        var annotation = new ClassWriter(0);
+        annotation.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "net/test/Old", null, "java/lang/Object", null);
+        annotation.visitAnnotation("Lnet/test/HideFromUserdev;", false).visitEnd();
+        annotation.visitEnd();
+        Files.write(classes.resolve("Old.class"), annotation.toByteArray());
+        this.project.loader("""
+                            cleanroom.loader {
+                                userdevDiff = layout.projectDirectory.file('userdev.diff')
+                                hiddenAnnotation = 'HideFromUserdev'
+                            }
+                            def loaderJar = tasks.register('loaderJar', Jar) {
+                                from 'loader'
+                                archiveFileName = 'loader.jar'
+                            }
+                            ['writeUserdevDiff', 'checkUserdevDiff'].each { name ->
+                                tasks.named(name) {
+                                    it.loaderJar = loaderJar.flatMap { it.archiveFile }
+                                    libraries.setFrom()
+                                }
+                            }
+                            """);
+        PluginBuild.scheduled(this.project.runner("check", "--dry-run").build().getOutput(), "checkUserdevDiff");
+        assertThat(this.project.runner("checkUserdevDiff").buildAndFail().getOutput()).contains("Run writeUserdevDiff");
+
+        this.project.runner("writeUserdevDiff").build();
+        assertThat(this.projectDir.resolve("userdev.diff")).content().contains("- net.test.Old\n");
+        this.project.runner("checkUserdevDiff").build();
+
+        Files.delete(classes.resolve("Old.class"));
+        assertThat(this.project.runner("checkUserdevDiff").buildAndFail().getOutput()).contains("Run writeUserdevDiff");
     }
 
     @Test

@@ -85,6 +85,14 @@ class StripHiddenFromUserdevTest {
         return writer.toByteArray();
     }
 
+    private static byte[] type(String name, String signature, String superName, String... interfaces) {
+        var writer = new ClassWriter(0);
+        var flags = Opcodes.ACC_PUBLIC | (name.endsWith("Face") ? Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT : 0);
+        writer.visit(Opcodes.V1_8, flags, name, signature, superName, interfaces);
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
     private static List<String> names(File jar) throws IOException {
         try (var zip = new ZipFile(jar)) {
             return zip.stream().map(ZipEntry::getName).toList();
@@ -118,7 +126,7 @@ class StripHiddenFromUserdevTest {
         var input = jar("input.jar", entries);
         var output = this.directory.resolve("output.jar").toFile();
 
-        assertThat(StripHiddenFromUserdev.strip(input, () -> output, ANNOTATION)).isTrue();
+        assertThat(StripHiddenFromUserdev.strip(List.of(input), _ -> output, ANNOTATION)).isTrue();
 
         assertThat(names(output)).containsExactly("api/Kept.class", "api/Outer.class", "api/Outer$Open.class",
                 "api/Lookalike.class", "internal/data.txt", "internalother/Thing.class");
@@ -131,8 +139,8 @@ class StripHiddenFromUserdevTest {
     void leavesAJarWithNothingHiddenAlone() throws IOException {
         var input = jar("input.jar", Map.of("api/Open.class", type("api/Open", null, false)));
 
-        assertThat(StripHiddenFromUserdev.strip(input,
-                () -> {
+        assertThat(StripHiddenFromUserdev.strip(List.of(input),
+                _ -> {
                     throw new AssertionError("nothing hidden, yet an output was asked for");
                 },
                 ANNOTATION)).isFalse();
@@ -183,8 +191,11 @@ class StripHiddenFromUserdevTest {
         source("internal/sub/More.java", "package internal.sub;\n\nclass More { }\n");
         source("internalother/Thing.java", "package internalother;\n\nclass Thing { }\n");
 
+        var before = lineOf("api/Kept.java", "lookalike");
+
         StripHiddenFromUserdev.stripSources(this.directory, ANNOTATION);
 
+        assertThat(lineOf("api/Kept.java", "lookalike")).as("the line debug info points at").isEqualTo(before);
         try (var files = Files.walk(this.directory)) {
             assertThat(files.filter(Files::isRegularFile)
                             .map(file -> this.directory
@@ -192,23 +203,140 @@ class StripHiddenFromUserdevTest {
                                     .toString())).containsExactlyInAnyOrder("api/Kept.java",
                     "internalother/Thing.java");
         }
-        assertThat(Files.readString(this.directory.resolve("api/Kept.java"))).isEqualTo("""
+        assertThat(Files.readString(this.directory.resolve("api/Kept.java")).replaceAll("\n{3,}", "\n\n")).isEqualTo("""
+                                                                                                                     package api;
+
+                                                                                                                     import com.example.HideFromUserdev;
+
+                                                                                                                     public class Kept {
+
+                                                                                                                         public int open;
+
+                                                                                                                         public void run() { }
+
+                                                                                                                         /* kept comment */
+                                                                                                                         @NotHideFromUserdev
+                                                                                                                         public void lookalike() { }
+
+                                                                                                                     }
+                                                                                                                     """);
+    }
+
+    @Test
+    void movesKeptClassesOffHiddenOnesAndCarriesTypeArguments() throws IOException {
+        var entries = new LinkedHashMap<String, byte[]>();
+        entries.put("old/package-info.class", type("old/package-info", HIDE, false));
+        entries.put("old/Base.class", type("old/Base", null, "java/lang/Object", "api/Marker", "old/HiddenFace"));
+        entries.put("old/HiddenFace.class", type("old/HiddenFace", null, "java/lang/Object", "api/OtherFace"));
+        entries.put("old/Generic.class",
+                type("old/Generic", "<T:Ljava/lang/Object;>Lold/Base;Lold/TypedFace<TT;>;", "old/Base",
+                        "old/TypedFace"));
+        entries.put("old/TypedFace.class",
+                type("old/TypedFace", "<V:Ljava/lang/Object;>Ljava/lang/Object;Lapi/Holds<TV;>;", "java/lang/Object",
+                        "api/Holds"));
+        entries.put("api/Marker.class", type("api/Marker", null, false));
+        entries.put("api/OtherFace.class", type("api/OtherFace", null, "java/lang/Object"));
+        entries.put("api/Holds.class", type("api/Holds", null, false));
+        entries.put("api/Child.class", type("api/Child", null, "old/Base"));
+        entries.put("api/Grandchild.class", type("api/Grandchild", null, "api/Child"));
+        entries.put("api/Deep.class",
+                type("api/Deep", "<E:Ljava/lang/Object;>Lold/Generic<Ljava/util/List<TE;>;>;", "old/Generic"));
+        var users = new ClassNode();
+        users.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, "api/Users", null, "old/Base", null);
+        users.fields.add(new FieldNode(Opcodes.ACC_PUBLIC, "base", "Lold/Base;", null, null));
+        users.fields.add(new FieldNode(Opcodes.ACC_PUBLIC, "list", "Ljava/util/List;", "Ljava/util/List<Lold/Base;>;",
+                null));
+        users.fields.add(new FieldNode(Opcodes.ACC_PUBLIC, "open", "I", null, null));
+        users.visitAnnotation("Lold/Base;", true);
+        users.visitAnnotation("Lapi/Marker;", true);
+        var writer = new ClassWriter(0);
+        users.accept(writer);
+        entries.put("api/Users.class", writer.toByteArray());
+        var input = jar("input.jar", entries);
+        var output = this.directory.resolve("output.jar").toFile();
+
+        assertThat(StripHiddenFromUserdev.strip(List.of(input), _ -> output, ANNOTATION)).isTrue();
+
+        assertThat(names(output)).noneMatch(name -> name.startsWith("old/"));
+        var child = node(output, "api/Child.class");
+        assertThat(child.superName).isEqualTo("java/lang/Object");
+        assertThat(child.interfaces).containsExactly("api/Marker", "api/OtherFace");
+        assertThat(node(output, "api/Grandchild.class").superName).isEqualTo("api/Child");
+        var deep = node(output, "api/Deep.class");
+        assertThat(deep.superName).isEqualTo("java/lang/Object");
+        assertThat(deep.interfaces).containsExactly("api/Holds", "api/Marker", "api/OtherFace");
+        assertThat(deep.signature).isEqualTo("<E:Ljava/lang/Object;>Ljava/lang/Object;Lapi/Holds<Ljava/util/List<TE;>;>;Lapi/Marker;Lapi/OtherFace;");
+        var stripped = node(output, "api/Users.class");
+        assertThat(stripped.fields).extracting(field -> field.name).containsExactly("open");
+        assertThat(stripped.visibleAnnotations)
+                .extracting(annotation -> annotation.desc)
+                .containsExactly("Lapi/Marker;");
+    }
+
+    @Test
+    void movesKeptSourcesOffHiddenOnes() throws IOException {
+        source("old/package-info.java", "@HideFromUserdev\npackage old;\n");
+        source("old/Base.java", "package old;\n\npublic class Base implements api.Marker { }\n");
+        source("old/Generic.java",
+                "package old;\n\nimport api.Holds;\n\npublic class Generic<T> extends Base implements Holds<T> { }\n");
+        source("api/Marker.java", "package api;\n\npublic interface Marker { }\n");
+        source("api/Holds.java", "package api;\n\npublic interface Holds<V> { }\n");
+        source("api/Child.java", "package api;\n\nimport old.Base;\n\npublic class Child extends Base { }\n");
+        source("api/Deep.java",
+                """
+                package api;
+
+                import java.util.List;
+                import old.*;
+
+                public class Deep<E> extends Generic<List<E>> implements Comparable<Deep<E>> {
+
+                    public static class Nested extends old.Base { }
+
+                }
+                """);
+
+        StripHiddenFromUserdev.stripSources(this.directory, ANNOTATION);
+
+        try (var files = Files.walk(this.directory.resolve("old"))) {
+            assertThat(files.filter(Files::isRegularFile)).isEmpty();
+        }
+        assertThat(Files.readString(
+                this.directory.resolve("api/Child.java"))).isEqualTo("package api;\n\nimport old.Base;\n\n"
+                        + "public class Child implements api.Marker { }\n");
+        assertThat(Files.readString(this.directory.resolve("api/Deep.java"))).isEqualTo("""
                                                                                         package api;
 
-                                                                                        import com.example.HideFromUserdev;
+                                                                                        import java.util.List;
+                                                                                        import old.*;
 
-                                                                                        public class Kept {
+                                                                                        public class Deep<E> implements Comparable<Deep<E>>, api.Holds<java.util.List<E>>, api.Marker {
 
-                                                                                            public int open;
-
-                                                                                            public void run() { }
-
-                                                                                            /* kept comment */
-                                                                                            @NotHideFromUserdev
-                                                                                            public void lookalike() { }
+                                                                                            public static class Nested implements api.Marker { }
 
                                                                                         }
                                                                                         """);
+    }
+
+    @Test
+    void exposedSourcesStayInAHiddenPackage() throws IOException {
+        source("old/package-info.java", "@HideFromUserdev\npackage old;\n");
+        source("old/Side.java", "package old;\n\n@ExposeToUserdev\npublic enum Side { CLIENT }\n");
+        source("old/Gone.java", "package old;\n\npublic class Gone { }\n");
+        source("old/seen/package-info.java", "@ExposeToUserdev\npackage old.seen;\n");
+        source("old/seen/Seen.java", "package old.seen;\n\npublic class Seen extends old.Gone { }\n");
+
+        StripHiddenFromUserdev.stripSources(this.directory, ANNOTATION);
+
+        assertThat(this.directory.resolve("old/Side.java")).exists();
+        assertThat(this.directory.resolve("old/Gone.java")).doesNotExist();
+        assertThat(this.directory.resolve("old/seen/Seen.java")).hasContent("package old.seen;\n\n"
+                        + "public class Seen { }\n");
+    }
+
+    private int lineOf(String file, String text) throws IOException {
+        var source = Files.readString(this.directory.resolve(file));
+        return source.substring(0, source.indexOf(text)).split("\n", -1).length;
     }
 
     private void source(String name, String content) throws IOException {

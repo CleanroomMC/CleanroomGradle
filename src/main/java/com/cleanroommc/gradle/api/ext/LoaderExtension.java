@@ -14,6 +14,7 @@ import com.cleanroommc.gradle.api.schema.UserdevConfig;
 import com.cleanroommc.gradle.api.task.common.WriteBootList;
 
 import org.gradle.api.file.ConfigurableFileCollection;
+import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.provider.ListProperty;
 import org.gradle.api.provider.Property;
 
@@ -65,18 +66,14 @@ public abstract class LoaderExtension {
 
     public abstract Property<String> getHiddenAnnotation();
 
+    public abstract RegularFileProperty getUserdevDiff();
+
     public abstract ListProperty<String> getBootLibraries();
 
     public abstract ListProperty<String> getBootResources();
 
-    /**
-     * Marks boot code. On a package it covers every package below it too.
-     */
     public abstract Property<String> getBootAnnotation();
 
-    /**
-     * The interface a mod's primer implements. The userdev carries it, so mod builds find primers by it.
-     */
     public abstract Property<String> getPrimerClass();
 
 }

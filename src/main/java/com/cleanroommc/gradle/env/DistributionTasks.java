@@ -22,6 +22,7 @@ import com.cleanroommc.gradle.api.task.Tasks;
 import com.cleanroommc.gradle.api.task.dist.PublishMmcPackZip;
 import com.cleanroommc.gradle.api.task.dist.WriteInstallProfile;
 import com.cleanroommc.gradle.api.task.dist.WriteUserdevConfig;
+import com.cleanroommc.gradle.api.task.dist.WriteUserdevDiff;
 import com.cleanroommc.gradle.api.task.mcp.WriteMappings;
 import com.cleanroommc.gradle.api.task.patch.GenerateBinPatches;
 import com.cleanroommc.gradle.api.task.sas.CheckSAS;
@@ -44,6 +45,7 @@ import com.cleanroommc.platformutils.Platform;
 
 import de.undercouch.gradle.tasks.download.Download;
 
+import org.gradle.api.Action;
 import org.gradle.api.GradleException;
 import org.gradle.api.NamedDomainObjectProvider;
 import org.gradle.api.Project;
@@ -104,6 +106,7 @@ public final class DistributionTasks {
     private static final String ARTIFACT_ID = "cleanroom";
     private static final String PUBLICATION = "maven";
     private static final String OBFUSCATED_CLASSES = "*.class";
+    private static final String USERDEV_DIFF = "userdev.diff";
 
     public final TaskProvider<WriteMappings> writeMcp2Srg;
     public final TaskProvider<WriteMappings> writeObf2SrgTsrg;
@@ -349,6 +352,32 @@ public final class DistributionTasks {
                 }
             });
         });
+        var committedDiff = loader.getUserdevDiff().map(List::of).orElse(List.of());
+        Action<WriteUserdevDiff> compare = task -> {
+            task.getLoaderJar().set(jarTask.flatMap(Jar::getArchiveFile));
+            task.getLibraries().from(mainSourceSet.map(SourceSet::getCompileClasspath));
+            task.getAnnotation().set(hiddenAnnotation);
+        };
+        Tasks.register(project, "writeUserdevDiff", WriteUserdevDiff.class).configure(task -> {
+            task.setGroup(GROUP_NAME);
+            task.setDescription("Updates the committed file that says what mods can't compile against.");
+            compare.execute(task);
+            task.getOutput().set(loader.getUserdevDiff());
+        });
+        var checkUserdevDiff = Tasks.register(project, "checkUserdevDiff", WriteUserdevDiff.class);
+        checkUserdevDiff.configure(task -> {
+            task.setGroup("verification");
+            task.setDescription("Checks that mods can use what they compile against, and that the committed file "
+                            + "is up to date.");
+            compare.execute(task);
+            task.getCommitted().from(committedDiff);
+            task.getOutput().set(caches.getLocalDirectory().file("dist/" + USERDEV_DIFF));
+        });
+        project.getTasks()
+                .named("check")
+                .configure(task -> task.dependsOn(committedDiff.map(files -> files.isEmpty()
+                        ? List.of()
+                        : List.of(checkUserdevDiff))));
         var strippedSources = stripHiddenSources.map(Sync::getDestinationDir);
 
         var javadocTask = project.getTasks().named("javadoc", Javadoc.class);
@@ -410,6 +439,7 @@ public final class DistributionTasks {
                     spec -> spec.exclude(vanillaFiles));
 
             task.from(loader.getAccessTransformers(), spec -> spec.into(UserdevConfig.meta(UserdevConfig.ATS)));
+            task.from(committedDiff, spec -> spec.into("META-INF/cleanroom").rename(_ -> USERDEV_DIFF));
             BiConsumer<Object, String> meta = (source, name) -> task.from(source,
                     spec -> spec.into(UserdevConfig.META).rename(_ -> name));
             meta.accept(mcp.checkSAS.flatMap(CheckSAS::getOutput), UserdevConfig.SAS);

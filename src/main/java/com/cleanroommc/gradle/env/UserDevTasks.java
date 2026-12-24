@@ -22,11 +22,14 @@ import com.cleanroommc.gradle.api.task.common.WriteModDescriptor;
 import com.cleanroommc.gradle.api.task.mc.RunMinecraft;
 import com.cleanroommc.gradle.api.task.userdev.ExtractUserdevFile;
 import com.cleanroommc.gradle.api.userdev.AccessTransformers;
+import com.cleanroommc.gradle.api.userdev.IndexHiddenApi;
 import com.cleanroommc.gradle.api.userdev.JarInJar;
 import com.cleanroommc.gradle.api.userdev.MaterializeUserdevClasses;
 import com.cleanroommc.gradle.api.userdev.MaterializeUserdevSources;
 import com.cleanroommc.gradle.api.userdev.PrepareUserdev;
 import com.cleanroommc.gradle.api.userdev.SelectPrepared;
+import com.cleanroommc.gradle.api.userdev.SelectUserdevClasses;
+import com.cleanroommc.gradle.api.userdev.StripHiddenFromDependency;
 import com.cleanroommc.gradle.api.userdev.StripHiddenFromUserdev;
 import com.cleanroommc.gradle.api.userdev.UserdevAttributes;
 import com.cleanroommc.gradle.api.userdev.UserdevDependency;
@@ -122,6 +125,14 @@ public final class UserDevTasks {
         var main = sourceSets.named(SourceSet.MAIN_SOURCE_SET_NAME);
 
         project.getDependencies().add(JavaPlugin.COMPILE_ONLY_CONFIGURATION_NAME, project.files(this.clientExtra));
+        stripDependencies(project, userdev);
+        // The variant other projects compile against. Gradle publishes the configuration's own attributes, not these.
+        project.getConfigurations()
+                .named(JavaPlugin.API_ELEMENTS_CONFIGURATION_NAME)
+                .configure(configuration -> configuration.getOutgoing()
+                        .getVariants()
+                        .configureEach(variant -> variant.getAttributes()
+                                .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.ANY)));
         sourceSets.configureEach(sourceSet -> project.getConfigurations()
                 .named(sourceSet.getCompileClasspathConfigurationName())
                 .configure(configuration -> configuration.getAttributes()
@@ -506,29 +517,43 @@ public final class UserDevTasks {
                     .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.ANY)
                     .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, UserdevAttributes.PREPARED_TYPE);
             transform.getTo()
-                    .attribute(UserdevAttributes.STAGE, UserdevAttributes.MATERIALIZED)
+                    .attribute(UserdevAttributes.STAGE, UserdevAttributes.RAW)
                     .attribute(UserdevAttributes.ROLE, UserdevAttributes.CLASSES)
-                    .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.RUNTIME)
-                    .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
+                    .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.ANY)
+                    .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, UserdevAttributes.CLASSES_TYPE);
             transform.getParameters().getAccessTransformers().from(userdev.getAccessTransformers());
             transform.getParameters().getLibraries().from(libraries);
             transform.getParameters().getRenamerClasspath().from(deobf.getRenamerClasspath());
             transform.getParameters().getAccessTransformerClasspath().from(accessTransformer);
         });
-        dependencies.registerTransform(StripHiddenFromUserdev.class, transform -> {
+        var hiddenAnnotation = userdev.getConfig().map(config -> config.loader().hiddenAnnotation());
+        dependencies.registerTransform(SelectUserdevClasses.class, transform -> {
             transform.getFrom()
-                    .attribute(UserdevAttributes.STAGE, UserdevAttributes.MATERIALIZED)
-                    .attribute(UserdevAttributes.ROLE, UserdevAttributes.CLASSES)
-                    .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.RUNTIME)
-                    .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
+                    .attribute(UserdevAttributes.STAGE, UserdevAttributes.RAW)
+                    .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.ANY)
+                    .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, UserdevAttributes.CLASSES_TYPE);
             transform.getTo()
                     .attribute(UserdevAttributes.STAGE, UserdevAttributes.MATERIALIZED)
-                    .attribute(UserdevAttributes.ROLE, UserdevAttributes.CLASSES)
+                    .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.RUNTIME)
+                    .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
+        });
+        dependencies.registerTransform(IndexHiddenApi.class, transform -> {
+            transform.getFrom()
+                    .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.ANY)
+                    .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, UserdevAttributes.CLASSES_TYPE);
+            transform.getTo().attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, UserdevAttributes.HIDDEN_TYPE);
+            transform.getParameters().getAnnotation().set(hiddenAnnotation);
+        });
+        dependencies.registerTransform(StripHiddenFromUserdev.class, transform -> {
+            transform.getFrom()
+                    .attribute(UserdevAttributes.STAGE, UserdevAttributes.RAW)
+                    .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.ANY)
+                    .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, UserdevAttributes.CLASSES_TYPE);
+            transform.getTo()
+                    .attribute(UserdevAttributes.STAGE, UserdevAttributes.MATERIALIZED)
                     .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.COMPILE)
                     .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE);
-            transform.getParameters()
-                    .getAnnotation()
-                    .set(userdev.getConfig().map(config -> config.loader().hiddenAnnotation()));
+            transform.getParameters().getAnnotation().set(hiddenAnnotation);
         });
         dependencies.registerTransform(MaterializeUserdevSources.class, transform -> {
             transform.getFrom()
@@ -562,6 +587,42 @@ public final class UserDevTasks {
             transform.getTo().attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, UserdevAttributes.SRG_TYPE);
             transform.getParameters().getFile().set(PrepareUserdev.MINECRAFT_SRG);
         });
+    }
+
+    /**
+     * Other mods on the compile classpath extend and name what the loader hides, so it has to go from them as well.
+     */
+    private static void stripDependencies(Project project, UserdevDependency userdev) {
+        var dependencies = project.getDependencies();
+        var index = Configurations.resolvable(project, "_cleanroomUserdevHidden",
+                "Internal index of what the loader hides.");
+        index.configure(configuration -> {
+            configuration.setTransitive(false);
+            configuration.attributes(attributes -> {
+                Configurations.javaRuntimeJar(project.getObjects(), attributes);
+                attributes.attribute(UserdevAttributes.STAGE, UserdevAttributes.RAW);
+                attributes.attribute(UserdevAttributes.ROLE, UserdevAttributes.CLASSES);
+            });
+        });
+        dependencies.add(index.getName(), rawDependency(userdev, UserdevAttributes.CLASSES));
+        var hidden = index.map(configuration -> configuration.getIncoming()
+                .artifactView(view -> view.getAttributes()
+                        .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, UserdevAttributes.HIDDEN_TYPE))
+                .getFiles());
+        for (var type : List.of(ArtifactTypeDefinition.JAR_TYPE, ArtifactTypeDefinition.JVM_CLASS_DIRECTORY)) {
+            dependencies.registerTransform(StripHiddenFromDependency.class, transform -> {
+                transform.getFrom()
+                        .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.ANY)
+                        .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, type);
+                transform.getTo()
+                        .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.COMPILE)
+                        .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, type);
+                transform.getParameters().getHiddenApi().from(hidden);
+                transform.getParameters()
+                        .getAnnotation()
+                        .set(userdev.getConfig().map(config -> config.loader().hiddenAnnotation()));
+            });
+        }
     }
 
     private static TaskProvider<ExtractUserdevFile> extractMappings(Project project, CachesExtension caches,

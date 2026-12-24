@@ -39,6 +39,7 @@ import java.util.ArrayList;
 import java.util.List;
 import javax.inject.Inject;
 
+/** Builds the loader's and Minecraft's jars into one directory, since each can hide types from the other. */
 @CacheableTransform
 public abstract class MaterializeUserdevClasses implements TransformAction<MaterializeUserdevClasses.Parameters> {
 
@@ -55,9 +56,10 @@ public abstract class MaterializeUserdevClasses implements TransformAction<Mater
         var prepared = getInputArtifact().get().getAsFile();
         var userdev = new File(prepared, PrepareUserdev.USERDEV);
         var config = UserdevConfig.readFromJar(userdev);
-        var minecraft = outputs.file(MINECRAFT);
-        var loader = outputs.file(LOADER);
-        var work = minecraft.toPath().resolveSibling("classes-work");
+        var directory = outputs.dir("classes");
+        var minecraft = new File(directory, MINECRAFT);
+        var loader = new File(directory, LOADER);
+        var work = directory.toPath().resolveSibling("classes-work");
         try {
             IO.deleteDirectory(work);
             Files.createDirectories(work);

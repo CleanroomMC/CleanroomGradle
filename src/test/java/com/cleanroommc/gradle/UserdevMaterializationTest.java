@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import org.gradle.testkit.runner.GradleRunner;
 
+import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
 
@@ -92,6 +93,31 @@ class UserdevMaterializationTest extends BaseFunctionalTest {
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("no " + name + " on the " + classpath + " classpath:\n"
                                 + output));
+    }
+
+    private static byte[] hiddenClass(String name, String annotation) {
+        var writer = new ClassWriter(0);
+        writer.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, name, null, "java/lang/Object", null);
+        writer.visitAnnotation(annotation, false).visitEnd();
+        var constructor = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        constructor.visitCode();
+        constructor.visitVarInsn(Opcodes.ALOAD, 0);
+        constructor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        constructor.visitInsn(Opcodes.RETURN);
+        constructor.visitMaxs(1, 1);
+        constructor.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static byte[] legacyJar(String name, String parent) throws IOException {
+        return JarFixture.jar(Map.of(name + ".class", JarFixture.classBytes(name, parent)), Map.of());
+    }
+
+    private static String superclass(Path jar, String name) throws IOException {
+        try (var zip = new ZipFile(jar.toFile()); var stream = zip.getInputStream(zip.getEntry(name + ".class"))) {
+            return new ClassReader(stream).getSuperName();
+        }
     }
 
     @Test
@@ -204,6 +230,122 @@ class UserdevMaterializationTest extends BaseFunctionalTest {
                 .doesNotContain("com/cleanroommc/Hook.java");
     }
 
+    /**
+     * A mod's published metadata brings the userdev into configurations that ask for nothing but its stage.
+     */
+    @Test
+    void aBareConfigurationResolvesTheWholeLoader() throws IOException {
+        UserdevFixture.seed(this.projectDir, "1.9.0");
+        buildScript("1.9.0", "");
+        var module = Files.createDirectories(this.projectDir.resolve("repo/net/test/mod/1.0"));
+        for (var classifier : List.of("", "-srg")) {
+            Files.write(module.resolve("mod-1.0" + classifier + ".jar"), legacyJar("net/test/Mod", "java/lang/Object"));
+        }
+        Files.writeString(module.resolve("mod-1.0.pom"), UserdevFixture.pom("net.test", "mod", "1.0"));
+        Files.writeString(module.resolve("mod-1.0.module"),
+                """
+                {
+                  "formatVersion": "1.1",
+                  "component": {"group":"net.test","module":"mod","version":"1.0"},
+                  "variants": [
+                    {"name":"runtimeElements","attributes":{"org.gradle.category":"library","org.gradle.libraryelements":"jar","org.gradle.usage":"java-runtime"},"dependencies":[{"group":"com.cleanroommc","module":"cleanroom-userdev","version":{"requires":"1.9.0"},"attributes":{"com.cleanroommc.userdev.stage":"materialized"}}],"files":[{"name":"mod-1.0.jar","url":"mod-1.0.jar"}]}
+                  ]
+                }
+                """);
+        Files.writeString(this.projectDir.resolve("build.gradle"),
+                """
+                repositories { maven { url = file('repo'); metadataSources { gradleMetadata() } } }
+                configurations { bare { canBeConsumed = false } }
+                dependencies { bare deobf('net.test:mod:1.0:srg') }
+                tasks.register('resolveBare') {
+                    def files = configurations.bare.incoming.files
+                    doLast { files.each { println 'BARE -> ' + it } }
+                }
+                """,
+                StandardOpenOption.APPEND);
+
+        var output = runner("1.9.0", "resolveBare").build().getOutput();
+
+        assertThat(entries(onClasspath(output, "BARE",
+                "cleanroom-userdev.jar"))).contains("com/cleanroommc/Loader.class");
+    }
+
+    /**
+     * A legacy mod's classes extend what the loader hides, so mods compile against them without it too. Renaming and
+     * access transforming come first, and the runtime classpath keeps the jars whole.
+     */
+    @Test
+    void whatTheLoaderHidesAlsoGoesFromDependencies() throws IOException {
+        var spec = new UserdevFixture.Spec();
+        spec.loaderClasses.put("com/cleanroommc/Hook.class",
+                hiddenClass("com/cleanroommc/Hook", "Lcom/cleanroommc/HideFromUserdev;"));
+        UserdevFixture.seed(this.projectDir, "1.8.0", spec);
+        Files.writeString(this.projectDir.resolve("mod_at.cfg"), "public net.test.Changed");
+        var libs = Files.createDirectories(this.projectDir.resolve("libs"));
+        for (var name : List.of("Plain", "Changed", "Renamed")) {
+            Files.write(libs.resolve(name + ".jar"), legacyJar("net/test/" + name, "com/cleanroommc/Hook"));
+        }
+        var untouched = libs.resolve("Untouched.jar");
+        Files.write(untouched, legacyJar("net/test/Untouched", "java/lang/Object"));
+        Files.writeString(this.projectDir.resolve("settings.gradle"), "\ninclude 'legacy'\n",
+                StandardOpenOption.APPEND);
+        var source = Files.createDirectories(this.projectDir.resolve("legacy/src/main/java/net/test"));
+        Files.writeString(source.resolve("Sub.java"),
+                "package net.test;\npublic class Sub extends com.cleanroommc.Hook { }\n");
+        Files.write(libs.resolve("hook.jar"),
+                JarFixture.jar(Map.of("com/cleanroommc/Hook.class",
+                                spec.loaderClasses.get("com/cleanroommc/Hook.class")),
+                        Map.of()));
+        Files.writeString(this.projectDir.resolve("legacy/build.gradle"),
+                """
+                plugins { id 'java-library'; id 'com.cleanroommc.cleanroomgradle' }
+                java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+                cleanroom.caches.directory = rootProject.file('shared-cache')
+                dependencies {
+                    compileOnly cleanroom.userdev('1.8.0')
+                    compileOnly files('../libs/hook.jar')
+                }
+                """);
+        buildScript("1.8.0", "accessTransformers.from('mod_at.cfg')");
+        Files.writeString(this.projectDir.resolve("build.gradle"),
+                """
+                dependencies {
+                    implementation files('libs/Plain.jar', 'libs/Untouched.jar')
+                    implementation accessTransform(files('libs/Changed.jar'))
+                    implementation deobf(files('libs/Renamed.jar'))
+                    implementation project(':legacy')
+                }
+                """,
+                StandardOpenOption.APPEND);
+
+        // Two projects preparing one userdev at the same time fight over the lock of the shared cache
+        this.project
+                .runner(":legacy:classes", "-Pcg.repos.enableLocal=true",
+                        "-Dmaven.repo.local=" + this.projectDir.resolve("local-maven"))
+                .build();
+        var output = runner("1.8.0", "resolveClasspaths").build().getOutput();
+
+        for (var name : List.of("Plain", "Changed", "Renamed")) {
+            var compile = output.lines()
+                    .filter(line -> line.startsWith("COMPILE -> ") && line.contains(name))
+                    .map(line -> Path.of(line.substring("COMPILE -> ".length())))
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError(name + " is not on the compile classpath:\n" + output));
+            assertThat(superclass(compile, "net/test/" + name)).as(name).isEqualTo("java/lang/Object");
+            assertThat(compile).as(name).isNotEqualTo(libs.resolve(name + ".jar"));
+            if (name.equals("Changed")) {
+                assertThat(entries(compile)).as("access transformed first").contains("access-transformed.txt");
+            }
+        }
+        assertThat(superclass(onClasspath(output, "RUNTIME", "Plain.jar"),
+                "net/test/Plain")).isEqualTo("com/cleanroommc/Hook");
+        assertThat(onClasspath(output, "COMPILE", "Untouched.jar"))
+                .as("nothing hidden to take out")
+                .isEqualTo(untouched);
+        var project = onClasspath(output, "COMPILE", "main").resolve("net/test/Sub.class");
+        assertThat(new ClassReader(Files.readAllBytes(project)).getSuperName()).isEqualTo("java/lang/Object");
+    }
+
     @Test
     void accessTransformersReachOnlyTheDependenciesThatOptIn() throws IOException {
         var spec = new UserdevFixture.Spec();
@@ -314,6 +456,7 @@ class UserdevMaterializationTest extends BaseFunctionalTest {
                           tasks.register('resolveClasspaths') {
                               def compile = configurations.compileClasspath.incoming.files
                               def runtime = configurations.runtimeClasspath.incoming.files
+                              inputs.files(compile, runtime)
                               doLast {
                                   compile.each { println 'COMPILE -> ' + it }
                                   runtime.each { println 'RUNTIME -> ' + it }
