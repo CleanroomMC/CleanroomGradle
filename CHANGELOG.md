@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.31.0 - 2026-12-24
+
+### Feature
+
+- **userdev**: Diffing, hiding legacy APIs as Cleanroom overrides them *[commit by [@Rongmario](https://github.com/Rongmario) in [67dc5ca](https://github.com/CleanroomMC/CleanroomGradle/commit/67dc5ca354476956ff33cd09fb650ec282ff6d68)]*
+
+### Build and Dependencies
+
+- **deps**: Update conventions *[commit by [@Rongmario](https://github.com/Rongmario) in [830e747](https://github.com/CleanroomMC/CleanroomGradle/commit/830e7474725436264fabaedc0fdb640f0d616896)]*
+
+**Full Changelog**: https://github.com/CleanroomMC/CleanroomGradle/compare/0.30.0...0.31.0
+
 ## 0.30.0 - 2026-12-16
 
 ### Feature
