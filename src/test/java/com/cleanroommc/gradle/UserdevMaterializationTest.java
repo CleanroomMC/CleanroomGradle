@@ -220,13 +220,16 @@ class UserdevMaterializationTest extends BaseFunctionalTest {
         var output = runner("1.6.0", "resolveClasspaths").build().getOutput();
 
         var full = List.of("com/cleanroommc/Hook.class", "com/cleanroommc/Loader.class");
-        assertThat(entries(onClasspath(output, "COMPILE",
-                "cleanroom-userdev.jar"))).containsExactly("com/cleanroommc/Loader.class");
+        var visible = List.of("com/cleanroommc/Loader.class", "com/cleanroommc/package-info.class");
+        assertThat(entries(onClasspath(output, "COMPILE", "cleanroom-userdev.jar"))).isEqualTo(visible);
         assertThat(entries(onClasspath(output, "RUNTIME", "cleanroom-userdev.jar"))).isEqualTo(full);
+        // IntelliJ merges both classpaths into one library
+        var synced = runner("1.6.0", "resolveClasspaths", "-Didea.sync.active=true").build().getOutput();
+        assertThat(entries(onClasspath(synced, "RUNTIME", "cleanroom-userdev.jar"))).isEqualTo(visible);
         var resolved = resolvedFiles(output);
         assertThat(entries(file(resolved, "LOADER"))).as("a request without a visibility").isEqualTo(full);
         assertThat(entries(file(resolved, "SOURCES")))
-                .contains("com/cleanroommc/Loader.java")
+                .contains("com/cleanroommc/Loader.java", "com/cleanroommc/package-info.java")
                 .doesNotContain("com/cleanroommc/Hook.java");
     }
 

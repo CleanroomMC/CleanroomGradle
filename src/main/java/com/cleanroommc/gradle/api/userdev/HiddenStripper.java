@@ -38,10 +38,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 import java.util.zip.ZipFile;
 
@@ -60,6 +60,10 @@ final class HiddenStripper {
     private static final Pattern TYPE_NAME = Pattern.compile("L([^;:]+);");
     private static final int INHERITED = Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE;
     private static final int VISIBLE = Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED;
+
+    // String literals can look like class names. Only follow symbolic references.
+    private static final int CONSTANT_CLASS = 7;
+    private static final int CONSTANT_NAME_AND_TYPE = 12;
 
     private final HiddenApi api;
     private final Map<String, byte[]> own;
@@ -89,19 +93,39 @@ final class HiddenStripper {
         return !is(method, INHERITED) && !method.name.startsWith("<");
     }
 
-    static void copy(File input, File output, Map<String, byte[]> stripped, Predicate<String> dropped)
+    /**
+     * Copies an archive. A package that loses a class keeps a {@code package-info}, so its name still resolves where
+     * the sources call the lost class.
+     *
+     * @param gone the packages to leave out whole
+     */
+    static void copy(File input, File output, Map<String, byte[]> stripped, Predicate<String> dropped, Set<String> gone)
             throws IOException {
+        Set<String> lost = new TreeSet<>();
         try (var zip = new ZipFile(input); var out = IO.zipOut(output)) {
             for (var entry : Collections.list(zip.entries())) {
                 if (entry.isDirectory()) {
                     continue;
                 }
                 var name = entry.getName().endsWith(".class") ? HiddenApi.name(entry.getName()) : null;
+                if (name != null && gone.contains(packageOf(name))) {
+                    continue;
+                }
                 if (name != null && dropped.test(name)) {
+                    lost.add(packageOf(name) + "package-info");
                     continue;
                 }
                 var bytes = name == null ? null : stripped.get(name);
                 IO.writeEntry(out, entry.getName(), bytes == null ? IO.readEntry(zip, entry) : bytes);
+            }
+            lost.removeIf(name -> zip.getEntry(name + ".class") != null && !dropped.test(name));
+            for (var name : lost) {
+                var writer = new ClassWriter(0);
+                writer.visit(Opcodes.V1_8, Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT | Opcodes.ACC_SYNTHETIC, name,
+                        null, "java/lang/Object", null);
+                writer.visitSource("package-info.java", null);
+                writer.visitEnd();
+                IO.writeEntry(out, name + ".class", writer.toByteArray());
             }
         }
     }
@@ -124,6 +148,10 @@ final class HiddenStripper {
         }
         return (node.access & Opcodes.ACC_INTERFACE) != 0
                 || node.methods.stream().anyMatch(method -> method.name.equals("<init>") && is(method, VISIBLE));
+    }
+
+    private static String packageOf(String name) {
+        return name.substring(0, name.lastIndexOf('/') + 1);
     }
 
     /**
@@ -310,19 +338,60 @@ final class HiddenStripper {
     }
 
     /**
-     * Copies the archive without its hidden classes and with the rest stripped.
+     * Writes the archives the stripper's own classes came from. A package that lost every type is left out, unless a
+     * class that stays names one of them.
      */
-    void write(File input, File output) throws IOException {
-        Map<String, byte[]> classes = new TreeMap<>();
-        HiddenApi.read(input, classes);
+    void write(List<File> inputs, UnaryOperator<File> outputs) throws IOException {
         Map<String, byte[]> stripped = new HashMap<>();
-        for (var name : classes.keySet()) {
-            var bytes = api.hides(name) ? null : strip(name);
+        Set<String> gone = new HashSet<>();
+        for (var name : api.hidden()) {
+            gone.add(packageOf(name));
+        }
+        for (var name : own.keySet()) {
+            if (!api.hides(name) && !name.endsWith("/package-info")) {
+                gone.remove(packageOf(name));
+            }
+        }
+        for (var entry : own.entrySet()) {
+            var name = entry.getKey();
+            if (api.hides(name)) {
+                continue;
+            }
+            var bytes = strip(name);
             if (bytes != null) {
                 stripped.put(name, bytes);
             }
+            if (gone.isEmpty() || name.endsWith("/package-info")) {
+                continue;
+            }
+            var reader = new ClassReader(bytes == null ? entry.getValue() : bytes);
+            var buffer = new char[reader.getMaxStringLength()];
+            for (var i = 1; i < reader.getItemCount() && !gone.isEmpty(); i++) {
+                var item = reader.getItem(i);
+                if (item == 0) {
+                    continue;
+                }
+                switch (reader.readByte(item - 1)) {
+                    case CONSTANT_CLASS -> {
+                        var type = reader.readUTF8(item, buffer);
+                        if (type.startsWith("[")) {
+                            type = Type.getType(type).getElementType().getInternalName();
+                        }
+                        gone.remove(packageOf(type));
+                    }
+                    case CONSTANT_NAME_AND_TYPE -> {
+                        var types = TYPE_NAME.matcher(reader.readUTF8(item + 2, buffer));
+                        while (types.find()) {
+                            gone.remove(packageOf(types.group(1)));
+                        }
+                    }
+                    default -> { }
+                }
+            }
         }
-        copy(input, output, stripped, api::hides);
+        for (var input : inputs) {
+            copy(input, outputs.apply(input), stripped, api::hides, gone);
+        }
     }
 
     ClassNode load(String internalName) {

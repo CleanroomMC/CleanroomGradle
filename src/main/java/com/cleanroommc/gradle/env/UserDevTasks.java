@@ -137,6 +137,13 @@ public final class UserDevTasks {
                 .named(sourceSet.getCompileClasspathConfigurationName())
                 .configure(configuration -> configuration.getAttributes()
                         .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.COMPILE)));
+        // IntelliJ merges both classpaths into one library
+        if (project.getProviders().systemProperty("idea.sync.active").map(Boolean::parseBoolean).getOrElse(false)) {
+            sourceSets.configureEach(sourceSet -> project.getConfigurations()
+                    .named(sourceSet.getRuntimeClasspathConfigurationName())
+                    .configure(configuration -> configuration.getAttributes()
+                            .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.COMPILE)));
+        }
 
         var buildFile = project.getBuildFile().getAbsolutePath();
         var primerClass = userdev.getConfig().map(config -> config.loader().primerClass());
@@ -372,7 +379,8 @@ public final class UserDevTasks {
                     .toPath();
             var marker = mirror.resolve("raw.sha1");
             var ats = userdev.getAccessTransformers().getFiles();
-            var sha1 = IO.sha1(raw);
+            // Another plugin version may write other sources from the same artifact
+            var sha1 = IO.sha1(IO.sha1(raw) + UserDevTasks.class.getPackage().getImplementationVersion());
             for (var at : ats) {
                 sha1 = IO.sha1(sha1 + IO.sha1(at));
             }

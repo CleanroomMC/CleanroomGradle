@@ -129,10 +129,44 @@ class StripHiddenFromUserdevTest {
         assertThat(StripHiddenFromUserdev.strip(List.of(input), _ -> output, ANNOTATION)).isTrue();
 
         assertThat(names(output)).containsExactly("api/Kept.class", "api/Outer.class", "api/Outer$Open.class",
-                "api/Lookalike.class", "internal/data.txt", "internalother/Thing.class");
+                "api/Lookalike.class", "internal/data.txt", "internalother/Thing.class", "api/package-info.class");
         var stripped = node(output, "api/Kept.class");
         assertThat(stripped.fields).extracting(field -> field.name).containsExactly("open");
         assertThat(stripped.methods).extracting(method -> method.name).containsExactly("<init>", "run");
+    }
+
+    @Test
+    void anEmptiedPackageStaysOnlyWhileAKeptClassNamesIt() throws IOException {
+        var caller = new ClassNode();
+        caller.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, "api/Caller", null, "java/lang/Object", null);
+        var call = new MethodNode(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "call", "()V", null, null);
+        call.visitMethodInsn(Opcodes.INVOKESTATIC, "hooks/Hooks", "run", "()V", false);
+        call.visitMethodInsn(Opcodes.INVOKESTATIC, "other/fields/Visible", "run", "()V", false);
+        call.visitLdcInsn("fields/Hidden");
+        call.visitInsn(Opcodes.POP);
+        call.visitInsn(Opcodes.RETURN);
+        call.visitMaxs(1, 0);
+        caller.methods.add(call);
+        caller.fields.add(new FieldNode(Opcodes.ACC_PUBLIC, "field", "Lfields/Hidden;", null, null));
+        var writer = new ClassWriter(0);
+        caller.accept(writer);
+        var minecraft = jar("minecraft.jar", Map.of("api/Caller.class", writer.toByteArray()));
+        var entries = new LinkedHashMap<String, byte[]>();
+        entries.put("hooks/package-info.class", type("hooks/package-info", HIDE, false));
+        entries.put("hooks/Hooks.class", type("hooks/Hooks", null, false));
+        entries.put("hooks/sub/Unnamed.class", type("hooks/sub/Unnamed", HIDE, false));
+        entries.put("fields/package-info.class", type("fields/package-info", null, false));
+        entries.put("fields/Hidden.class", type("fields/Hidden", HIDE, false));
+        var loader = jar("loader.jar", entries);
+
+        StripHiddenFromUserdev.strip(List.of(minecraft, loader), input -> new File(input.getPath() + ".out"),
+                ANNOTATION);
+
+        var output = new File(loader.getPath() + ".out");
+        assertThat(names(output))
+                .as("only a string still names fields.Hidden")
+                .containsExactly("hooks/package-info.class");
+        assertThat(node(output, "hooks/package-info.class").invisibleAnnotations).isNull();
     }
 
     @Test
@@ -199,7 +233,7 @@ class StripHiddenFromUserdevTest {
         try (var files = Files.walk(this.directory)) {
             assertThat(files.filter(Files::isRegularFile)
                             .map(file -> this.directory.relativize(file).toString())).containsExactlyInAnyOrder(
-                    "api/Kept.java", "internalother/Thing.java");
+                    "api/Kept.java", "api/package-info.java", "internalother/Thing.java");
         }
         assertThat(Files.readString(this.directory.resolve("api/Kept.java")).replaceAll("\n{3,}", "\n\n")).isEqualTo("""
                                                                                                                      package api;
@@ -295,10 +329,10 @@ class StripHiddenFromUserdevTest {
         StripHiddenFromUserdev.stripSources(this.directory, ANNOTATION);
 
         try (var files = Files.walk(this.directory.resolve("old"))) {
-            assertThat(files.filter(Files::isRegularFile)).isEmpty();
+            assertThat(files.filter(Files::isRegularFile)).containsExactly(
+                    this.directory.resolve("old/package-info.java"));
         }
-        assertThat(Files.readString(
-                this.directory.resolve("api/Child.java"))).isEqualTo("package api;\n\nimport old.Base;\n\n"
+        assertThat(Files.readString(this.directory.resolve("api/Child.java"))).isEqualTo("package api;\n\n\n\n"
                         + "public class Child implements api.Marker { }\n");
         assertThat(Files.readString(this.directory.resolve("api/Deep.java"))).isEqualTo("""
                                                                                         package api;
@@ -315,10 +349,53 @@ class StripHiddenFromUserdevTest {
     }
 
     @Test
+    void resolvesGenericInterfacesFromTheSourceClasspath() throws IOException {
+        var library = jar("library.jar", Map.of("library/ViewFace.class",
+                type("library/ViewFace", "<T:Ljava/lang/Object;>Ljava/lang/Object;", "java/lang/Object")));
+        source("old/Base.java", """
+                package old;
+                import library.ViewFace;
+                import java.util.List;
+                @HideFromUserdev public class Base<T> implements ViewFace<List<T>> { }
+                """);
+        source("api/Child.java", "package api; public class Child extends old.Base<String> { }");
+
+        StripHiddenFromUserdev.stripSources(this.directory, ANNOTATION, List.of(library));
+
+        assertThat(this.directory.resolve("api/Child.java"))
+                .hasContent("package api; public class Child implements library.ViewFace<java.util.List<String>> { }");
+    }
+
+    @Test
+    void carriesNestedArgumentsThroughHiddenClassesAndInterfaces() throws IOException {
+        source("old/package-info.java", "@HideFromUserdev\npackage old;\n");
+        source("old/Base.java", "package old; class Base<T> extends api.Parent<T> implements Face<T> { }");
+        source("old/Face.java", "package old; interface Face<T> extends api.View<T> { }");
+        source("old/Pair.java", "package old; class Pair<K,V> extends Base<java.util.Map<K,V>> { }");
+        source("api/Child.java", """
+                package api;
+                import java.util.List;
+                import old.*;
+                class Child<E> extends Pair<String, List<? extends E[]>> { }
+                class Raw extends Pair { }
+                class Direct implements Face<java.util.Map<String,E>> { }
+                """);
+
+        StripHiddenFromUserdev.stripSources(this.directory, ANNOTATION);
+
+        assertThat(this.directory.resolve("api/Child.java")).content().contains(
+                "class Child<E> extends api.Parent<java.util.Map<String, java.util.List<? extends E[]>>> "
+                        + "implements api.View<java.util.Map<String, java.util.List<? extends E[]>>> { }",
+                "class Raw extends api.Parent implements api.View { }",
+                "class Direct implements api.View<java.util.Map<String,E>> { }");
+    }
+
+    @Test
     void exposedSourcesStayInAHiddenPackage() throws IOException {
         source("old/package-info.java", "@HideFromUserdev\npackage old;\n");
         source("old/Side.java", "package old;\n\n@ExposeToUserdev\npublic enum Side { CLIENT }\n");
         source("old/Gone.java", "package old;\n\npublic class Gone { }\n");
+        source("old/Helpers.java", "package old;\n\nclass First { } class Second { }\n");
         source("old/seen/package-info.java", "@ExposeToUserdev\npackage old.seen;\n");
         source("old/seen/Seen.java", "package old.seen;\n\npublic class Seen extends old.Gone { }\n");
 
@@ -326,8 +403,132 @@ class StripHiddenFromUserdevTest {
 
         assertThat(this.directory.resolve("old/Side.java")).exists();
         assertThat(this.directory.resolve("old/Gone.java")).doesNotExist();
+        assertThat(this.directory.resolve("old/Helpers.java")).doesNotExist();
         assertThat(this.directory.resolve("old/seen/Seen.java")).hasContent("package old.seen;\n\n"
                         + "public class Seen { }\n");
+    }
+
+    @Test
+    void membersNamingHiddenTypesLeaveTheSourcesToo() throws IOException {
+        source("old/package-info.java", "@HideFromUserdev\npackage old;\n");
+        source("old/Mod.java", "package old;\n\npublic class Mod { public static class Entry { } }\n");
+        source("old/Event.java", "package old;\n\npublic class Event { public enum Result { DENY } }\n");
+        source("api/Message.java",
+                "package api;\n\npublic class Message {\n    @HideFromUserdev public static class Spawn { }\n}\n");
+        source("api/Base.java", "package api;\n\npublic class Base extends old.Event { }\n");
+        source("api/Middle.java", "package api;\n\npublic class Middle extends Base { }\n");
+        source("api/Registration.java",
+                """
+                package api;
+
+                import api.Message.Spawn;
+                import java.util.function.Function;
+                import old.Mod;
+
+                public class Registration extends Middle {
+                    private Mod mod;
+                    private int id;
+                    public Registration(Mod mod, int id) { this.mod = mod; }
+                    public Registration(int id) { }
+                    /** Takes a callback. */
+                    public void custom(Function<Spawn, String> callback, boolean vanilla) { }
+                    public Mod.Entry entry() { return null; }
+                    public Result inherited() { return null; }
+                    public void fails() throws old.Mod { }
+                    public <T extends Mod> void bound(T value) { }
+                    public <Mod> Mod shadowed(Mod value) { return value; }
+                    public void body() { Mod local = null; new Object() { Mod field; }; }
+                    public record First(Mod mod, int id) { }
+                    public record Last(int id, @Deprecated Mod mod, Mod other) { }
+                    public record Middle(int id, Mod mod, String name) { }
+                    public record Only(Mod mod) { }
+                    public record Marked(@HideFromUserdev int gone, int id) { }
+                }
+                """);
+
+        StripHiddenFromUserdev.stripSources(this.directory, ANNOTATION);
+
+        assertThat(Files.readString(this.directory.resolve("api/Registration.java"))
+                        .replaceAll("\n{2,}", "\n")).isEqualTo("""
+                                                               package api;
+                                                               import java.util.function.Function;
+                                                               import old.Mod;
+                                                               public class Registration extends Middle {
+                                                                   private int id;
+                                                                   public Registration(int id) { }
+                                                                   public <Mod> Mod shadowed(Mod value) { return value; }
+                                                                   public void body() { Mod local = null; new Object() { Mod field; }; }
+                                                                   public record First(int id) { }
+                                                                   public record Last(int id) { }
+                                                                   public record Middle(int id, String name) { }
+                                                                   public record Only() { }
+                                                                   public record Marked(int id) { }
+                                                               }
+                                                               """);
+    }
+
+    @Test
+    void sourcesCanHideOnlyMembers() throws IOException {
+        source("api/Plain.java",
+                "package api;\n\npublic class Plain {\n    @HideFromUserdev int gone;\n    int kept;\n}\n");
+
+        StripHiddenFromUserdev.stripSources(this.directory, ANNOTATION);
+
+        assertThat(this.directory.resolve("api/Plain.java")).content().contains("kept").doesNotContain("gone");
+        assertThat(this.directory.resolve("api/package-info.java")).doesNotExist();
+    }
+
+    @Test
+    void packagesListTheTypesTheyLost() throws IOException {
+        source("old/package-info.java", "@HideFromUserdev(replacement = \"api.\" + \"New\")\npackage old;\n");
+        source("old/Mod.java", "package old;\n\npublic class Mod { }\n");
+        source("old/Log.java", "package old;\n\n@HideFromUserdev(replacement = \"api.Log\")\npublic class Log { }\n");
+        source("api/package-info.java", "/* License */\n\n/**\n * The API.\n */\n@NullMarked\npackage api;\n");
+        source("api/Outer.java",
+                "package api;\n\npublic class Outer {\n    @HideFromUserdev public static class Secret { }\n}\n");
+        source("bare/package-info.java", "@NullMarked\npackage bare;\n");
+        source("bare/Hooks.java", "package bare;\n\n@HideFromUserdev\npublic class Hooks { }\n");
+        source("bare/sub/Deep.java", "package bare.sub;\n\n@HideFromUserdev\npublic class Deep { }\n");
+        source("api/Caller.java",
+                "package api;\n\nimport old.*;\n\nclass Caller {\n    Object hook = new bare.Hooks();\n    Object other = new other.gone.Impl();\n}\n");
+        source("gone/package-info.java", "package gone;\n");
+        source("gone/Impl.java", "package gone;\n\n@HideFromUserdev\npublic class Impl { }\n");
+        source("open/package-info.java", "@NullMarked\npackage open;\n");
+
+        StripHiddenFromUserdev.stripSources(this.directory, ANNOTATION);
+
+        assertThat(this.directory.resolve("old/package-info.java")).hasContent("""
+                                                                               /**
+                                                                                * Mods can't use these types of this package, though they exist while the game runs:
+                                                                                * <ul>
+                                                                                * <li>Log, use api.Log</li>
+                                                                                * <li>Mod, use api.New</li>
+                                                                                * </ul>
+                                                                                */
+                                                                               package old;
+                                                                               """);
+        assertThat(this.directory.resolve("api/package-info.java")).hasContent("""
+                                                                               /* License */
+
+                                                                               /**
+                                                                                * The API.
+                                                                                * <p>
+                                                                                * Mods can't use these types of this package, though they exist while the game runs:
+                                                                                * <ul>
+                                                                                * <li>Outer.Secret</li>
+                                                                                * </ul>
+                                                                                */
+                                                                               @NullMarked
+                                                                               package api;
+                                                                               """);
+        assertThat(this.directory.resolve("bare/package-info.java"))
+                .content()
+                .startsWith("/**\n")
+                .contains("<li>Hooks</li>")
+                .endsWith(" */\n@NullMarked\npackage bare;\n");
+        assertThat(this.directory.resolve("open/package-info.java")).hasContent("@NullMarked\npackage open;\n");
+        assertThat(this.directory.resolve("gone/package-info.java")).doesNotExist();
+        assertThat(this.directory.resolve("bare/sub/package-info.java")).doesNotExist();
     }
 
     private int lineOf(String file, String text) throws IOException {

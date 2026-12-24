@@ -75,7 +75,7 @@ public final class UserdevSourceMaterializer {
         unzip(input.toPath(), cleanroomPatches, config.layout().patches() + "/");
         applyPatches(mcp, cleanroomPatches);
         unzip(input.toPath(), mcp, config.layout().loaderSources() + "/");
-        StripHiddenFromUserdev.stripSources(mcp, config.loader().hiddenAnnotation());
+        HiddenSourceStripper.strip(mcp, config.loader().hiddenAnnotation(), dependencies);
         zip(mcp, output);
         IO.deleteDirectory(work);
     }

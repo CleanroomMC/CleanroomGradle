@@ -67,6 +67,7 @@ import org.gradle.api.provider.Provider;
 import org.gradle.api.publish.PublishingExtension;
 import org.gradle.api.publish.maven.MavenPublication;
 import org.gradle.api.publish.maven.tasks.PublishToMavenRepository;
+import org.gradle.api.tasks.CompileClasspathNormalizer;
 import org.gradle.api.tasks.Copy;
 import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.SourceSet;
@@ -343,10 +344,12 @@ public final class DistributionTasks {
             task.from(mainSourceSet.map(SourceSet::getAllJava));
             task.into(caches.getLocalDirectory().dir("dist/stripped-sources"));
             task.getInputs().property("hiddenAnnotation", hiddenAnnotation);
+            var libraries = project.files(mainSourceSet.map(SourceSet::getCompileClasspath));
+            task.getInputs().files(libraries).withNormalizer(CompileClasspathNormalizer.class);
             task.doLast("stripHidden", t -> {
                 var destination = ((Sync) t).getDestinationDir();
                 try {
-                    StripHiddenFromUserdev.stripSources(destination.toPath(), hiddenAnnotation.get());
+                    StripHiddenFromUserdev.stripSources(destination.toPath(), hiddenAnnotation.get(), libraries);
                 } catch (IOException e) {
                     throw new UncheckedIOException("Failed to strip hidden sources in " + destination, e);
                 }

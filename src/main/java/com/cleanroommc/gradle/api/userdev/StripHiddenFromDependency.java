@@ -30,6 +30,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -87,7 +88,7 @@ public abstract class StripHiddenFromDependency implements TransformAction<Strip
             } else if (input.isDirectory()) {
                 copy(input, outputs.dir(input.getName()), stripped);
             } else {
-                HiddenStripper.copy(input, outputs.file(input.getName()), stripped, _ -> false);
+                HiddenStripper.copy(input, outputs.file(input.getName()), stripped, _ -> false, Set.of());
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to strip what the loader hides from " + input, e);
