@@ -72,10 +72,10 @@ class ApplyBinPatchesTest {
     void patchesAddsAndRemovesUnderThePrefix() throws IOException {
         var original = classBytes("demo/A", 1);
         var revised = classBytes("demo/A", 2);
-        var jar = writeZip("original.jar",
-                Map.of("demo/A.class", original, "demo/Remove.class", classBytes("demo/Remove", 1)));
-        var patches = writeZip("binpatches.zip",
-                Map.of(PREFIX + "demo/A.class.binpatch", patch(original, original, revised),
+        var jar = writeZip("original.jar", Map.of("demo/A.class", original, "demo/Remove.class", classBytes(
+                                "demo/Remove", 1)));
+        var patches = writeZip("binpatches.zip", Map.of(PREFIX + "demo/A.class.binpatch", patch(original, original,
+                                revised),
                         PREFIX + "demo/Added.class.add", classBytes("demo/Added", 1),
                         PREFIX + "META-INF/binpatch-removed.txt",
                         "demo/Remove.class\n".getBytes(StandardCharsets.UTF_8),

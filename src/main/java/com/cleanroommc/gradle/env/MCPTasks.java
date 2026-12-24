@@ -192,8 +192,8 @@ public final class MCPTasks {
                                     .orElse(caches.getLocalDirectory().file("names/" + MappingsExtension.NAMES_FILE)));
         });
 
-        this.discardInjectedJar = intermediates.discardAfterAll("discardInjectedJar",
-                List.of(this.decompileSrg, this.importMcpNames),
+        this.discardInjectedJar = intermediates.discardAfterAll("discardInjectedJar", List.of(this.decompileSrg,
+                        this.importMcpNames),
                 this.injectMetadata.flatMap(InjectMetadata::getInjectedJar));
         intermediates.discardAfter(this.prepareApplyInitialDiffs,
                 this.decompileSrg.flatMap(Decompile::getDecompiledJar));
@@ -209,9 +209,8 @@ public final class MCPTasks {
         intermediates.after(this.discardInjectedJar, this.runSrgClient, this.runSrgServer);
         RunRegistry.derived(project, this.runSrgClient, run -> intermediates.after(this.discardInjectedJar, run));
         RunRegistry.derived(project, this.runSrgServer, run -> intermediates.after(this.discardInjectedJar, run));
-        intermediates.after(this.discardUniversalSrg,
-                stripForSrgRun(project, caches, vanilla, intermediates, this.applySAS, this.runSrgClient, Side.CLIENT,
-                        this.splitClientJar),
+        intermediates.after(this.discardUniversalSrg, stripForSrgRun(project, caches, vanilla, intermediates,
+                        this.applySAS, this.runSrgClient, Side.CLIENT, this.splitClientJar),
                 stripForSrgRun(project, caches, vanilla, intermediates, this.applySAS, this.runSrgServer, Side.SERVER,
                         this.splitServerJar));
     }
@@ -305,12 +304,12 @@ public final class MCPTasks {
         var runMcpServer = stageRun(project, "runMcpServer", Side.SERVER, Environment.MCP, caches, minecraft, vanilla,
                 offline);
 
-        RunRegistry.configure(project, this.runSrgClient,
-                task -> task.classpath(this.injectMetadata.flatMap(InjectMetadata::getInjectedJar),
-                        vanilla.vanillaConfig, this.splitClientJar.flatMap(SplitJar::getExtraJar)));
-        RunRegistry.configure(project, this.runSrgServer,
-                task -> task.classpath(this.injectMetadata.flatMap(InjectMetadata::getInjectedJar),
-                        vanilla.vanillaConfig, this.splitServerJar.flatMap(SplitJar::getExtraJar)));
+        RunRegistry.configure(project, this.runSrgClient, task -> task.classpath(
+                        this.injectMetadata.flatMap(InjectMetadata::getInjectedJar), vanilla.vanillaConfig,
+                        this.splitClientJar.flatMap(SplitJar::getExtraJar)));
+        RunRegistry.configure(project, this.runSrgServer, task -> task.classpath(
+                        this.injectMetadata.flatMap(InjectMetadata::getInjectedJar), vanilla.vanillaConfig,
+                        this.splitServerJar.flatMap(SplitJar::getExtraJar)));
         RunRegistry.configure(project, runReobfSrgClient, task -> {
             task.dependsOn(SourceSets.compile(srgSource));
             task.classpath(SourceSets.classes(srgSource), vanilla.vanillaConfig,
@@ -361,8 +360,7 @@ public final class MCPTasks {
             task.getOutputJar().set(caches.getLocalDirectory().file("sas/" + sideName + "-srg.jar"));
         });
         var objects = project.getObjects();
-        RunRegistry.configure(project, run,
-                task -> task.setClasspath(objects.fileCollection()
+        RunRegistry.configure(project, run, task -> task.setClasspath(objects.fileCollection()
                                 .from(strip.flatMap(StripSideOnlyJar::getOutputJar), vanilla.vanillaConfig,
                                         split.flatMap(SplitJar::getExtraJar))));
         var discard = intermediates.discardAfter(run, strip.flatMap(StripSideOnlyJar::getOutputJar));

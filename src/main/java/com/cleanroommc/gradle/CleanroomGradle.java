@@ -93,8 +93,7 @@ public abstract class CleanroomGradle implements Plugin<Project> {
         intermediates.getDiscardIntermediates().set(ext.getCaches().getDiscardIntermediates());
 
         project.getPluginManager()
-                .withPlugin("base",
-                        plugin -> project.getTasks()
+                .withPlugin("base", plugin -> project.getTasks()
                                 .named("clean", Delete.class)
                                 .configure(task -> task.delete(ext.getCaches().getLocalDirectory())));
 

@@ -5,6 +5,9 @@ plugins {
 
 conventions {
     beginFrom = 2022
+    header {
+        exclude('net/minecraftforge/**')
+    }
 }
 
 def asmVersion = '9.10.1'

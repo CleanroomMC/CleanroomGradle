@@ -195,8 +195,8 @@ public abstract class RunMinecraft extends LazilyConstructedJavaExec {
         var side = this.getSide().get();
 
         if (this.getNatives().isPresent()) {
-            this.systemProperty("java.library.path",
-                    joinLibraryPath(System.getProperty("java.library.path"), this.getNatives().get().getAsFile()));
+            this.systemProperty("java.library.path", joinLibraryPath(System.getProperty("java.library.path"),
+                            this.getNatives().get().getAsFile()));
         }
 
         if (!this.setCustomWorkingDir) {

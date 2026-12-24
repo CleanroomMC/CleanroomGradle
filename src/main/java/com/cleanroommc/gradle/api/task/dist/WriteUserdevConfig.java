@@ -126,8 +126,7 @@ public abstract class WriteUserdevConfig extends DefaultTask {
         var runs = new UserdevConfig.Runs(new UserdevConfig.Run(getClientLaunchClass().get(),
                         getClientTweakClass().get(), getJvmArgs().get()),
                 new UserdevConfig.Run(getServerLaunchClass().get(), getServerTweakClass().get(), getJvmArgs().get()));
-        var config = new UserdevConfig(UserdevConfig.SPEC,
-                new UserdevConfig.Minecraft(getMinecraftVersion().get(),
+        var config = new UserdevConfig(UserdevConfig.SPEC, new UserdevConfig.Minecraft(getMinecraftVersion().get(),
                         new UserdevConfig.Download(getClientUrl().get(), getClientSha1().get()),
                         new UserdevConfig.Download(getServerUrl().get(), getServerSha1().get())),
                 new UserdevConfig.Loader(getCleanroomVersion().get(), getForgeVersion().get(), getLoaderGroup().get(),

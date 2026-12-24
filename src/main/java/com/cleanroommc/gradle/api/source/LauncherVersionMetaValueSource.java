@@ -39,8 +39,8 @@ public abstract class LauncherVersionMetaValueSource
         if (offline) {
             if (!manifestFile.isFile()) {
                 var message = ("Gradle is offline and no cached launcher manifest exists at %s. "
-                        + "Run the requested task once without --offline to resolve Minecraft %s from %s.").formatted(manifestFile,
-                        version, params.getManifestUrl().get());
+                        + "Run the requested task once without --offline to resolve Minecraft %s from %s.").formatted(
+                        manifestFile, version, params.getManifestUrl().get());
                 throw new IllegalStateException(message);
             }
         } else {
@@ -66,8 +66,8 @@ public abstract class LauncherVersionMetaValueSource
             IO.downloadWithETag(metaUrl, metaFile);
             var actualSha1 = IO.sha1(metaFile);
             if (!actualSha1.equalsIgnoreCase(metaSha1)) {
-                var message = "Downloaded metadata failed SHA-1 verification at %s: expected %s but got %s.".formatted(metaFile,
-                        metaSha1, actualSha1);
+                var message = "Downloaded metadata failed SHA-1 verification at %s: expected %s but got %s.".formatted(
+                        metaFile, metaSha1, actualSha1);
                 throw new IllegalStateException(message);
             }
         }

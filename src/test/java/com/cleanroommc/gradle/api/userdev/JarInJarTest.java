@@ -137,12 +137,12 @@ class JarInJarTest {
                         Map.of()).kind()).isEqualTo(JarInJar.Kind.CLEANROOM_MOD);
         assertThat(scan("forge.jar", Map.of("mcmod.info", new byte[0]),
                         Map.of()).kind()).isEqualTo(JarInJar.Kind.FORGE_MOD);
-        assertThat(scan("core.jar", modJson("{\"kind\":\"library\"}"),
-                        Map.of("FMLCorePlugin", "a.B")).kind()).isEqualTo(JarInJar.Kind.COREMOD);
+        assertThat(scan("core.jar", modJson("{\"kind\":\"library\"}"), Map.of("FMLCorePlugin",
+                                "a.B")).kind()).isEqualTo(JarInJar.Kind.COREMOD);
         assertThat(scan("agent.jar", Map.of(), Map.of("Premain-Class", "a.B")).agent()).isTrue();
 
-        var loader = Map.of("a/A.class",
-                calling("a/A", "java/lang/ClassLoader", "getSystemClassLoader", "()Ljava/lang/ClassLoader;"));
+        var loader = Map.of("a/A.class", calling("a/A", "java/lang/ClassLoader", "getSystemClassLoader",
+                        "()Ljava/lang/ClassLoader;"));
         var scan = scan("loader.jar", loader, Map.of());
         assertThat(scan.systemLoader()).isTrue();
         assertThat(scan.leaf()).isFalse();

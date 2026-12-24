@@ -96,7 +96,7 @@ public abstract class StripHiddenFromDependency implements TransformAction<Strip
 
     public interface Parameters extends TransformParameters {
 
-        /** what {@link IndexHiddenApi} wrote */
+        /** What {@link IndexHiddenApi} wrote. */
         @InputFiles
         @PathSensitive(PathSensitivity.NONE)
         ConfigurableFileCollection getHiddenApi();

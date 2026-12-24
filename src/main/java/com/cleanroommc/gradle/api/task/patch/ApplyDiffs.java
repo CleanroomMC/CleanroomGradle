@@ -251,10 +251,8 @@ public abstract class ApplyDiffs extends DefaultTask {
             throw new InvalidUserDataException(("Mapping identity mismatch for patch set %s:%n"
                     + "  patches were generated in names: %s%n" + "  the active names source is:       %s%n"
                     + "Regenerate the patches (generate*Diffs) against the active names, "
-                    + "or switch the names source back (cleanroom.namesDirectory) to match.").formatted(this.getPatchesDirectory()
-                            .get()
-                            .getAsFile(),
-                    patchId, activeId));
+                    + "or switch the names source back (cleanroom.namesDirectory) to match.").formatted(
+                    this.getPatchesDirectory().get().getAsFile(), patchId, activeId));
         }
     }
 

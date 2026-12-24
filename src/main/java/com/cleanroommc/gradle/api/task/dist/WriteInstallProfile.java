@@ -237,8 +237,7 @@ public abstract class WriteInstallProfile extends DefaultTask {
         artifacts.stream().filter(LibraryJson::isLocal).forEach(localArtifacts::add);
         natives.stream().filter(LibraryJson::isLocal).forEach(localArtifacts::add);
 
-        writeJson(getVersionJson().get().getAsFile(),
-                IO.GSON
+        writeJson(getVersionJson().get().getAsFile(), IO.GSON
                         .toJsonTree(versionJson(manifestUrls(artifacts), manifestUrls(natives), universal))
                         .getAsJsonObject());
         writeJson(getInstallProfile().get().getAsFile(), installProfile(universal, localArtifacts));

@@ -80,8 +80,8 @@ public class DeobfHandler {
                 if (this.classifiedModules.add(coordinate + ":" + capability)) {
                     this.dependencies
                             .getComponents()
-                            .withModule(coordinate, ClassifiedDeobfRule.class,
-                                    spec -> spec.params(artifact.getName(), classifier, capability));
+                            .withModule(coordinate, ClassifiedDeobfRule.class, spec -> spec.params(artifact.getName(),
+                                            classifier, capability));
                 }
                 module.capabilities(capabilities -> capabilities.requireCapability(module.getGroup() + ":"
                                 + capability));

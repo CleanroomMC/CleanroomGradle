@@ -57,16 +57,16 @@ public final class Natives {
      */
     public static final List<Platform> NATIVE_PLATFORMS = List.of(Platform.of(OperatingSystem.WINDOWS,
                     Architecture.X64),
-            Platform.of(OperatingSystem.WINDOWS, Architecture.X86),
-            Platform.of(OperatingSystem.WINDOWS, Architecture.ARM64),
-            Platform.of(OperatingSystem.LINUX, Architecture.X64),
-            Platform.of(OperatingSystem.LINUX, Architecture.ARM64),
-            Platform.of(OperatingSystem.LINUX, Architecture.ARM32),
-            Platform.of(OperatingSystem.LINUX, Architecture.PPC64LE),
-            Platform.of(OperatingSystem.LINUX, Architecture.RISCV64),
-            Platform.of(OperatingSystem.MAC_OS, Architecture.X64),
-            Platform.of(OperatingSystem.MAC_OS, Architecture.ARM64),
-            Platform.of(OperatingSystem.FREE_BSD, Architecture.X64));
+            Platform.of(OperatingSystem.WINDOWS, Architecture.X86), Platform.of(OperatingSystem.WINDOWS,
+                    Architecture.ARM64),
+            Platform.of(OperatingSystem.LINUX, Architecture.X64), Platform.of(OperatingSystem.LINUX,
+                    Architecture.ARM64),
+            Platform.of(OperatingSystem.LINUX, Architecture.ARM32), Platform.of(OperatingSystem.LINUX,
+                    Architecture.PPC64LE),
+            Platform.of(OperatingSystem.LINUX, Architecture.RISCV64), Platform.of(OperatingSystem.MAC_OS,
+                    Architecture.X64),
+            Platform.of(OperatingSystem.MAC_OS, Architecture.ARM64), Platform.of(OperatingSystem.FREE_BSD,
+                    Architecture.X64));
     public static final List<String> PLATFORMS = NATIVE_PLATFORMS.stream().map(Platform::id).toList();
 
     private Natives() { }

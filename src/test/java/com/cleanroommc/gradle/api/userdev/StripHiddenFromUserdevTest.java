@@ -198,10 +198,8 @@ class StripHiddenFromUserdevTest {
         assertThat(lineOf("api/Kept.java", "lookalike")).as("the line debug info points at").isEqualTo(before);
         try (var files = Files.walk(this.directory)) {
             assertThat(files.filter(Files::isRegularFile)
-                            .map(file -> this.directory
-                                    .relativize(file)
-                                    .toString())).containsExactlyInAnyOrder("api/Kept.java",
-                    "internalother/Thing.java");
+                            .map(file -> this.directory.relativize(file).toString())).containsExactlyInAnyOrder(
+                    "api/Kept.java", "internalother/Thing.java");
         }
         assertThat(Files.readString(this.directory.resolve("api/Kept.java")).replaceAll("\n{3,}", "\n\n")).isEqualTo("""
                                                                                                                      package api;
@@ -228,19 +226,17 @@ class StripHiddenFromUserdevTest {
         entries.put("old/package-info.class", type("old/package-info", HIDE, false));
         entries.put("old/Base.class", type("old/Base", null, "java/lang/Object", "api/Marker", "old/HiddenFace"));
         entries.put("old/HiddenFace.class", type("old/HiddenFace", null, "java/lang/Object", "api/OtherFace"));
-        entries.put("old/Generic.class",
-                type("old/Generic", "<T:Ljava/lang/Object;>Lold/Base;Lold/TypedFace<TT;>;", "old/Base",
-                        "old/TypedFace"));
-        entries.put("old/TypedFace.class",
-                type("old/TypedFace", "<V:Ljava/lang/Object;>Ljava/lang/Object;Lapi/Holds<TV;>;", "java/lang/Object",
-                        "api/Holds"));
+        entries.put("old/Generic.class", type("old/Generic", "<T:Ljava/lang/Object;>Lold/Base;Lold/TypedFace<TT;>;",
+                        "old/Base", "old/TypedFace"));
+        entries.put("old/TypedFace.class", type("old/TypedFace",
+                        "<V:Ljava/lang/Object;>Ljava/lang/Object;Lapi/Holds<TV;>;", "java/lang/Object", "api/Holds"));
         entries.put("api/Marker.class", type("api/Marker", null, false));
         entries.put("api/OtherFace.class", type("api/OtherFace", null, "java/lang/Object"));
         entries.put("api/Holds.class", type("api/Holds", null, false));
         entries.put("api/Child.class", type("api/Child", null, "old/Base"));
         entries.put("api/Grandchild.class", type("api/Grandchild", null, "api/Child"));
-        entries.put("api/Deep.class",
-                type("api/Deep", "<E:Ljava/lang/Object;>Lold/Generic<Ljava/util/List<TE;>;>;", "old/Generic"));
+        entries.put("api/Deep.class", type("api/Deep", "<E:Ljava/lang/Object;>Lold/Generic<Ljava/util/List<TE;>;>;",
+                        "old/Generic"));
         var users = new ClassNode();
         users.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, "api/Users", null, "old/Base", null);
         users.fields.add(new FieldNode(Opcodes.ACC_PUBLIC, "base", "Lold/Base;", null, null));

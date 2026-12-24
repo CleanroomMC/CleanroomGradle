@@ -60,9 +60,8 @@ class MaterializeUserdevSourcesTest {
                 +class Missing { void a() { } }
                 """);
 
-        var failure = catchThrowableOfType(IllegalStateException.class,
-                () -> UserdevSourceMaterializer.applyPatches(this.directory.resolve("source"),
-                        this.directory.resolve("patches")));
+        var failure = catchThrowableOfType(IllegalStateException.class, () -> UserdevSourceMaterializer.applyPatches(
+                        this.directory.resolve("source"), this.directory.resolve("patches")));
         assertThat(failure).as(failure.getMessage()).hasMessageContaining("Missing.java.patch");
         assertThat(failure.getMessage()
                         .contains("net" + java.io.File.separator + "minecraft" + java.io.File.separator

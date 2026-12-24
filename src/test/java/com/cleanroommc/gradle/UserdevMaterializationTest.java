@@ -277,8 +277,8 @@ class UserdevMaterializationTest extends BaseFunctionalTest {
     @Test
     void whatTheLoaderHidesAlsoGoesFromDependencies() throws IOException {
         var spec = new UserdevFixture.Spec();
-        spec.loaderClasses.put("com/cleanroommc/Hook.class",
-                hiddenClass("com/cleanroommc/Hook", "Lcom/cleanroommc/HideFromUserdev;"));
+        spec.loaderClasses.put("com/cleanroommc/Hook.class", hiddenClass("com/cleanroommc/Hook",
+                        "Lcom/cleanroommc/HideFromUserdev;"));
         UserdevFixture.seed(this.projectDir, "1.8.0", spec);
         Files.writeString(this.projectDir.resolve("mod_at.cfg"), "public net.test.Changed");
         var libs = Files.createDirectories(this.projectDir.resolve("libs"));
@@ -292,8 +292,7 @@ class UserdevMaterializationTest extends BaseFunctionalTest {
         var source = Files.createDirectories(this.projectDir.resolve("legacy/src/main/java/net/test"));
         Files.writeString(source.resolve("Sub.java"),
                 "package net.test;\npublic class Sub extends com.cleanroommc.Hook { }\n");
-        Files.write(libs.resolve("hook.jar"),
-                JarFixture.jar(Map.of("com/cleanroommc/Hook.class",
+        Files.write(libs.resolve("hook.jar"), JarFixture.jar(Map.of("com/cleanroommc/Hook.class",
                                 spec.loaderClasses.get("com/cleanroommc/Hook.class")),
                         Map.of()));
         Files.writeString(this.projectDir.resolve("legacy/build.gradle"),
@@ -360,18 +359,15 @@ class UserdevMaterializationTest extends BaseFunctionalTest {
         var mcpRules = rules.replace("func_123_a", "readableName");
         Files.writeString(this.projectDir.resolve("mod_at.cfg"), rules);
         var libs = Files.createDirectories(this.projectDir.resolve("libs"));
-        Files.write(libs.resolve("library.jar"),
-                JarFixture.jar(Map.of("net/test/Library.class",
-                                JarFixture.classBytes("net/test/Library", "java/lang/Object")),
+        Files.write(libs.resolve("library.jar"), JarFixture.jar(Map.of("net/test/Library.class", JarFixture.classBytes(
+                                        "net/test/Library", "java/lang/Object")),
                         Map.of()));
         var other = libs.resolve("other.jar");
-        Files.write(other,
-                JarFixture.jar(Map.of("net/test/Other.class",
-                                JarFixture.classBytes("net/test/Other", "java/lang/Object")),
+        Files.write(other, JarFixture.jar(Map.of("net/test/Other.class", JarFixture.classBytes("net/test/Other",
+                                        "java/lang/Object")),
                         Map.of()));
         var module = Files.createDirectories(this.projectDir.resolve("repo/net/test/marked/1.0"));
-        Files.write(module.resolve("marked-1.0.jar"),
-                JarFixture.jar(Map.of("net/test/Marked.class",
+        Files.write(module.resolve("marked-1.0.jar"), JarFixture.jar(Map.of("net/test/Marked.class",
                                 JarFixture.classBytes("net/test/Marked", "java/lang/Object")),
                         Map.of()));
         Files.writeString(module.resolve("marked-1.0.pom"),

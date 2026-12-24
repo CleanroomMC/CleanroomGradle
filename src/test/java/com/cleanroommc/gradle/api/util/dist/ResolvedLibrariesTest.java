@@ -53,8 +53,8 @@ class ResolvedLibrariesTest {
 
         var libraries = ResolvedLibraries.artifacts(project.getObjects(),
                 configuration.getIncoming().getArtifacts().getResolvedArtifacts(),
-                configuration.getIncoming().getResolutionResult().getRootComponent(),
-                project.provider(() -> Map.of(repository.getName(), repository.getUrl().toString())));
+                configuration.getIncoming().getResolutionResult().getRootComponent(), project.provider(() -> Map.of(
+                        repository.getName(), repository.getUrl().toString())));
 
         assertThat(libraries.get().size()).isEqualTo(1);
         var library = libraries.get().getFirst();
@@ -82,10 +82,10 @@ class ResolvedLibrariesTest {
                         root.getDependencies().create(root.files(extra)));
         configuration.attributes(attributes -> {
             attributes.attribute(Usage.USAGE_ATTRIBUTE, root.getObjects().named(Usage.class, Usage.JAVA_RUNTIME));
-            attributes.attribute(Category.CATEGORY_ATTRIBUTE,
-                    root.getObjects().named(Category.class, Category.LIBRARY));
-            attributes.attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE,
-                    root.getObjects().named(LibraryElements.class, LibraryElements.JAR));
+            attributes.attribute(Category.CATEGORY_ATTRIBUTE, root.getObjects()
+                            .named(Category.class, Category.LIBRARY));
+            attributes.attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, root.getObjects()
+                            .named(LibraryElements.class, LibraryElements.JAR));
         });
 
         var libraries = ResolvedLibraries.artifacts(root.getObjects(),

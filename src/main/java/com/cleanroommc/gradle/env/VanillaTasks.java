@@ -124,8 +124,8 @@ public final class VanillaTasks {
         var factory = project.getDependencyFactory();
         this.vanillaConfig = Configurations.resolvable(project, configurationName(spec, "vanilla", ""),
                 "Minecraft libraries for the " + spec.cacheName() + " environment, from its launcher metadata.");
-        this.vanillaNativesConfig = Configurations.resolvable(project,
-                configurationName(spec, "vanillaNatives", "Natives"),
+        this.vanillaNativesConfig = Configurations.resolvable(project, configurationName(spec, "vanillaNatives",
+                        "Natives"),
                 "Minecraft platform natives for the " + spec.cacheName() + " environment.");
         this.vanillaConfig.configure(config -> config.withDependencies(dependencies -> {
             addLibraries(factory, dependencies, this.versionMeta.get(),
@@ -404,8 +404,8 @@ public final class VanillaTasks {
                             : this.downloadClientJar.map(Download::getDest)));
             task.getLibraries().from(this.vanillaConfig);
             task.getDecompiledJar()
-                    .fileProvider(this.versionCacheDirectory.zip(this.minecraftVersion,
-                            (dir, version) -> dir.file(version + "-sources.jar").getAsFile()));
+                    .fileProvider(this.versionCacheDirectory.zip(this.minecraftVersion, (dir,
+                                    version) -> dir.file(version + "-sources.jar").getAsFile()));
         });
         RunRegistry.configure(project, this.runVanillaClient, task -> {
             configureRun(project, task, Side.CLIENT, spec, caches, offline, vanillaJavaLauncher);

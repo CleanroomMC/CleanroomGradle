@@ -194,8 +194,8 @@ public abstract class GenerateBinPatches extends DefaultTask {
                     }
                 } else if (!anonymous(name)
                         && (originalEntry == null
-                                || !members(IO.readEntry(originalZip, originalEntry)).equals(members(
-                                        IO.readEntry(modifiedZip, entry.getValue()))))) {
+                                || !members(IO.readEntry(originalZip, originalEntry)).equals(members(IO.readEntry(
+                                        modifiedZip, entry.getValue()))))) {
                     shipped.add(nest);
                 }
             }
@@ -212,8 +212,8 @@ public abstract class GenerateBinPatches extends DefaultTask {
                 } else {
                     byte[] base = IO.readEntry(originalZip, originalEntry);
                     if (!Arrays.equals(base, revised)) {
-                        IO.writeEntry(archive, prefix + name + ".binpatch",
-                                concatenate(IO.sha256(base), BinDelta.encode(base, revised)));
+                        IO.writeEntry(archive, prefix + name + ".binpatch", concatenate(IO.sha256(base),
+                                        BinDelta.encode(base, revised)));
                         changed++;
                     }
                 }
@@ -224,8 +224,8 @@ public abstract class GenerateBinPatches extends DefaultTask {
                     removed.add(name);
                 }
             }
-            IO.writeEntry(archive, prefix + "META-INF/binpatch-removed.txt",
-                    String.join("\n", removed).getBytes(StandardCharsets.UTF_8));
+            IO.writeEntry(archive, prefix + "META-INF/binpatch-removed.txt", String.join("\n", removed)
+                            .getBytes(StandardCharsets.UTF_8));
             getLogger().lifecycle("Binpatches {}: {} changed, {} added, {} removed", prefix, changed, added,
                     removed.size());
         }

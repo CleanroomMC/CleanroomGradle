@@ -90,8 +90,8 @@ public final class ModJar {
                     stratum = IO.readEntry(zip, entry);
                 } else if (entryName.endsWith(".class")) {
                     var reader = new ClassReader(IO.readEntry(zip, entry));
-                    classes.put(reader.getClassName(),
-                            new Header(reader.getAccess(), reader.getSuperName(), reader.getInterfaces()));
+                    classes.put(reader.getClassName(), new Header(reader.getAccess(), reader.getSuperName(),
+                                    reader.getInterfaces()));
                 }
             }
             return new ModJar(jar.getFileName().toString(), manifest, mod, stratum, classes);
@@ -185,6 +185,8 @@ public final class ModJar {
     }
 
     /**
+     * Finds what Cleanroom would reject or ignore in this jar when it loads as a mod.
+     *
      * @param primerClass the binary name of the interface a primer implements
      */
     public List<Finding> checkMod(String primerClass) {
@@ -544,8 +546,8 @@ public final class ModJar {
             strings(primer, "$.primer", "before");
             strings(primer, "$.primer", "after");
             if (object(primer, "$.primer", "coremods") instanceof JsonObject coremods) {
-                var named = !strings(coremods, "$.primer.coremods", "before").isEmpty()
-                        | !strings(coremods, "$.primer.coremods", "after").isEmpty();
+                var named = !strings(coremods, "$.primer.coremods", "before").isEmpty() | !strings(coremods,
+                                "$.primer.coremods", "after").isEmpty();
                 if (named && primer.has("stage")) {
                     problem("$.primer.stage",
                             "can't be set beside 'coremods', which puts the primer in the legacy stage",

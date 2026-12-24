@@ -117,8 +117,8 @@ public final class UserdevSourceMaterializer {
                 var target = destination.resolve(source.relativize(file));
                 Files.createDirectories(target.getParent());
                 if (file.getFileName().toString().endsWith(".java")) {
-                    IO.writeLines(target,
-                            SourceRenamer.rename(Files.readAllLines(file, StandardCharsets.UTF_8), names, docs));
+                    IO.writeLines(target, SourceRenamer.rename(Files.readAllLines(file, StandardCharsets.UTF_8), names,
+                                    docs));
                 } else {
                     Files.copy(file, target, StandardCopyOption.REPLACE_EXISTING);
                 }

@@ -179,8 +179,8 @@ public abstract class StripHiddenFromUserdev implements TransformAction<StripHid
                     removedFrom = edit.start();
                     var end = (int) edit.end();
                     if (edit.replacement() != null) {
-                        var lines = lines(text, (int) edit.start(), end)
-                                - lines(edit.replacement(), 0, edit.replacement().length());
+                        var lines = lines(text, (int) edit.start(), end) - lines(edit.replacement(), 0,
+                                        edit.replacement().length());
                         text.replace((int) edit.start(), end, edit.replacement() + "\n".repeat(Math.max(lines, 0)));
                         continue;
                     }
@@ -301,7 +301,7 @@ public abstract class StripHiddenFromUserdev implements TransformAction<StripHid
         private static final Pattern NAME = Pattern.compile("[A-Za-z_$][\\w$]*(?:\\s*\\.\\s*[A-Za-z_$][\\w$]*)*");
 
         private final Path root;
-        /** whether each marked package or class is hidden, the nearest mark deciding */
+        /** Whether each marked package or class is hidden, the nearest mark deciding. */
         private final Map<Path, Boolean> packages = new HashMap<>();
         private final Map<String, Boolean> classes = new HashMap<>();
         private final Map<Path, CompilationUnitTree> units = new HashMap<>();

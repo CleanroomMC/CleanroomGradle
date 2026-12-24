@@ -95,16 +95,18 @@ public abstract class PrepareUserdev implements TransformAction<PrepareUserdev.P
             var server = acquire(config.minecraft().server(), cache.resolve("server.jar"));
             var obfToSrg = UserdevArchive.extract(input, layout.obfToSrg(), work.resolve("obf2srg.tsrg").toFile());
 
-            var vanilla = srg(input, config, work.resolve("vanilla"), client, server, obfToSrg, List.of(),
-                    new File(output, CLIENT_EXTRA), new File(output, SERVER_EXTRA));
+            var vanilla = srg(input, config, work.resolve("vanilla"), client, server, obfToSrg, List.of(), new File(
+                            output, CLIENT_EXTRA),
+                    new File(output, SERVER_EXTRA));
             var stripped = work.resolve("vanilla-sas.jar");
-            SideOnlyHandler.applySas(vanilla.toPath(), stripped,
-                    List.of(UserdevArchive.extract(input, layout.sideAnnotationStrippers(),
+            SideOnlyHandler.applySas(vanilla.toPath(), stripped, List.of(UserdevArchive.extract(input,
+                                    layout.sideAnnotationStrippers(),
                                     work.resolve("cleanroom.sas").toFile())
                                     .toPath()));
             UserdevArchive.accessTransform(getExecOperations(), getParameters().getAccessTransformerClasspath(),
-                    stripped.toFile(), new File(output, SOURCE_INPUT),
-                    UserdevArchive.accessTransformers(input, layout.accessTransformers(), work), work.toFile());
+                    stripped.toFile(), new File(output, SOURCE_INPUT), UserdevArchive.accessTransformers(input,
+                            layout.accessTransformers(), work),
+                    work.toFile());
 
             var binpatches = UserdevArchive.extract(getParameters().getUniversal().getSingleFile(), layout.binpatches(),
                     work.resolve("binpatches.zip").toFile())
@@ -153,8 +155,9 @@ public abstract class PrepareUserdev implements TransformAction<PrepareUserdev.P
         Execs.rename(getExecOperations(), getParameters().getRenamerClasspath(), merged, List.of(obfToSrg), renamed,
                 allLibraries);
         var injected = work.resolve("injected.jar");
-        MetadataInjector.inject(renamed.toPath(), injected,
-                UserdevArchive.extract(input, layout.access(), work.resolve("access.txt").toFile()).toPath(),
+        MetadataInjector.inject(renamed.toPath(), injected, UserdevArchive.extract(input, layout.access(),
+                        work.resolve("access.txt").toFile())
+                        .toPath(),
                 UserdevArchive.extract(input, layout.constructors(), work.resolve("constructors.txt").toFile())
                         .toPath(),
                 UserdevArchive.extract(input, layout.exceptions(), work.resolve("exceptions.txt").toFile()).toPath());

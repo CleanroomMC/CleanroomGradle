@@ -54,20 +54,18 @@ class BinPatchTest extends BaseFunctionalTest {
         // Kept only changes a method body, Grown gains a method
         byte[] keptVanilla = JarFixture.calling("a/Kept", "x/X", "vanilla", "()V");
         byte[] grown = JarFixture.calling("a/Grown", "x/X", "added", "()V");
-        writeArchive(original,
-                List.of(new ArchiveEntry("a/A.class", "old"), new ArchiveEntry("a/A$1.class", "old inner"),
-                        new ArchiveEntry("a/Kept.class", keptVanilla),
-                        new ArchiveEntry("a/Grown.class", JarFixture.classBytes("a/Grown", "java/lang/Object")),
+        writeArchive(original, List.of(new ArchiveEntry("a/A.class", "old"), new ArchiveEntry("a/A$1.class",
+                                "old inner"),
+                        new ArchiveEntry("a/Kept.class", keptVanilla), new ArchiveEntry("a/Grown.class",
+                                JarFixture.classBytes("a/Grown", "java/lang/Object")),
                         new ArchiveEntry("b/B.class", "removed"), new ArchiveEntry("resource.txt", "resource")));
-        writeArchive(modified,
-                List.of(new ArchiveEntry("a/A.class", "new class contents"),
-                        new ArchiveEntry("a/A$1.class", "new inner"),
+        writeArchive(modified, List.of(new ArchiveEntry("a/A.class", "new class contents"), new ArchiveEntry(
+                                "a/A$1.class", "new inner"),
                         new ArchiveEntry("a/Kept.class", JarFixture.calling("a/Kept", "x/X", "recompiled", "()V")),
                         new ArchiveEntry("a/Grown.class", grown), new ArchiveEntry("a/C.class", "added"),
                         new ArchiveEntry("c/Library.class", "not vanilla")));
         var serverModified = this.projectDir.resolve("server-modified.jar");
-        writeArchive(serverModified,
-                List.of(new ArchiveEntry("a/A.class", "new server class contents"),
+        writeArchive(serverModified, List.of(new ArchiveEntry("a/A.class", "new server class contents"),
                         new ArchiveEntry("b/B.class", "removed"), new ArchiveEntry("z.class", "client class")));
         Files.writeString(this.projectDir.resolve("obf2srg.tsrg"), "a/A a/A\na/Kept a/Kept\nb/B b/B\n");
         Files.createDirectories(this.projectDir.resolve("patches/a"));
@@ -131,9 +129,9 @@ class BinPatchTest extends BaseFunctionalTest {
 
     @Test
     void splitKeepsAddedMinecraftClassesInSlimJar() throws IOException {
-        writeArchive(this.projectDir.resolve("patched.jar"),
-                List.of(new ArchiveEntry("ain.class", "mapped"), new ArchiveEntry("ain$22.class", "added inner"),
-                        new ArchiveEntry("net/minecraft/NewClass.class", "added class"),
+        writeArchive(this.projectDir.resolve("patched.jar"), List.of(new ArchiveEntry("ain.class", "mapped"),
+                        new ArchiveEntry("ain$22.class", "added inner"), new ArchiveEntry(
+                                "net/minecraft/NewClass.class", "added class"),
                         new ArchiveEntry("library/Helper.class", "library")));
         Files.writeString(this.projectDir.resolve("joined.tsrg"), "ain net/minecraft/MappedClass\n");
 

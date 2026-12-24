@@ -203,8 +203,8 @@ public abstract class CheckSAS extends DefaultTask {
             }
         }
         if (!duplicates.isEmpty()) {
-            throw new GradleException("Duplicate legacy side annotation stripper roots:\n  "
-                            + String.join("\n  ", duplicates.stream().map(Target::format).toList()));
+            throw new GradleException("Duplicate legacy side annotation stripper roots:\n  " + String.join("\n  ",
+                                    duplicates.stream().map(Target::format).toList()));
         }
         validateAndWrite(inheritance, roots);
     }
@@ -229,8 +229,8 @@ public abstract class CheckSAS extends DefaultTask {
     private void finishValidation(Map<Target, SasLine> roots, Set<String> errors, Map<Target, Set<Target>> expanded)
             throws IOException {
         if (!errors.isEmpty()) {
-            throw new GradleException("Invalid legacy side annotation stripper entries:\n  "
-                            + String.join("\n  ", errors));
+            throw new GradleException("Invalid legacy side annotation stripper entries:\n  " + String.join("\n  ",
+                                    errors));
         }
         writeOutput(roots, expanded);
         this.getLogger()

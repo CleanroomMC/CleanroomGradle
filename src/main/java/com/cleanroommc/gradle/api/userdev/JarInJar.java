@@ -403,12 +403,11 @@ public final class JarInJar {
                         "Exclude one of them from jij, or give the file its own coordinates through "
                                 + "cleanroom.jij.file.");
             }
-            var metadata = metadata(identity.maven() ? identity.artifact() : null,
-                    range(candidate, identity, root, nested, reporter),
+            var metadata = metadata(identity.maven() ? identity.artifact() : null, range(candidate, identity, root,
+                            nested, reporter),
                     requesters(candidate, root, nested, settings.requester()),
                     IO.sha256Hex(candidate.artifact().getFile().toPath()));
-            byPath.put(path,
-                    new Entry(path, candidate.artifact().getFile(),
+            byPath.put(path, new Entry(path, candidate.artifact().getFile(),
                             candidate.component() == null ? null : candidate.component().getId(), candidate.scan(),
                             metadata));
         }
@@ -565,9 +564,11 @@ public final class JarInJar {
         var agent = main.getValue("Premain-Class") != null
                 || main.getValue("Agent-Class") != null
                 || main.getValue("Launcher-Agent-Class") != null;
-        return new Scan(kind, modJson == null ? null : string(modJson, "id"),
-                modJson == null ? null : string(modJson, "version"), main.getValue(MAVEN_ARTIFACT), side, agent,
-                facts.systemLoader, facts.gameDependent, nestsJars, nestedKeys, facts.mcpNamed, classes);
+        return new Scan(kind, modJson == null ? null : string(modJson, "id"), modJson == null
+                        ? null
+                        : string(modJson, "version"),
+                main.getValue(MAVEN_ARTIFACT), side, agent, facts.systemLoader, facts.gameDependent, nestsJars,
+                nestedKeys, facts.mcpNamed, classes);
     }
 
     static void nest(File outer, Plan plan, Problems problems) {

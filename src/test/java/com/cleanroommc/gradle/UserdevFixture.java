@@ -73,20 +73,19 @@ final class UserdevFixture {
                         + version));
         writeArtifact(module.resolve("cleanroom-userdev-" + version + ".jar"), version, spec,
                 spec.clientSha1 == null ? IO.sha1(client) : spec.clientSha1, IO.sha1(server));
-        Files.write(module.resolve("cleanroom-userdev-" + version + "-sources.jar"),
-                archive("com/cleanroommc/Loader.java", "package com.cleanroommc;\n"));
-        Files.writeString(module.resolve("cleanroom-userdev-" + version + ".pom"),
-                pom("com.cleanroommc", "cleanroom-userdev", version));
+        Files.write(module.resolve("cleanroom-userdev-" + version + "-sources.jar"), archive(
+                        "com/cleanroommc/Loader.java", "package com.cleanroommc;\n"));
+        Files.writeString(module.resolve("cleanroom-userdev-" + version + ".pom"), pom("com.cleanroommc",
+                        "cleanroom-userdev", version));
 
         var universal = Files.createDirectories(projectDir.resolve("local-maven/com/cleanroommc/cleanroom/" + version));
-        Files.write(universal.resolve("cleanroom-" + version + "-universal.jar"),
-                binaryArchive(Map.of(UserdevConfig.BINPATCHES,
-                        binaryArchive(Map.of(UserdevConfig.CLIENT_BINPATCHES + "net/minecraft/Patched.class.add",
+        Files.write(universal.resolve("cleanroom-" + version + "-universal.jar"), binaryArchive(Map.of(
+                        UserdevConfig.BINPATCHES, binaryArchive(Map.of(UserdevConfig.CLIENT_BINPATCHES
+                                        + "net/minecraft/Patched.class.add",
                                 classBytes("net/minecraft/Patched"),
                                 UserdevConfig.SERVER_BINPATCHES + "net/minecraft/Patched.class.add",
                                 classBytes("net/minecraft/Patched"))))));
-        Files.writeString(universal.resolve("cleanroom-" + version + ".pom"),
-                pom("com.cleanroommc", "cleanroom",
+        Files.writeString(universal.resolve("cleanroom-" + version + ".pom"), pom("com.cleanroommc", "cleanroom",
                         version).replace("<!-- do_not_remove: published-with-gradle-metadata -->\n", ""));
 
         var platform = Natives.canonical(Platform.current());
@@ -121,8 +120,8 @@ final class UserdevFixture {
         var entries = new LinkedHashMap<String, byte[]>();
         entries.put("com/cleanroommc/Loader.class", classBytes("com/cleanroommc/Loader"));
         entries.putAll(spec.loaderClasses);
-        entries.put(UserdevConfig.meta(UserdevConfig.FILE_NAME),
-                config(version, clientSha1, serverSha1, spec.hiddenAnnotation).getBytes(StandardCharsets.UTF_8));
+        entries.put(UserdevConfig.meta(UserdevConfig.FILE_NAME), config(version, clientSha1, serverSha1,
+                        spec.hiddenAnnotation).getBytes(StandardCharsets.UTF_8));
         entries.put(UserdevConfig.meta(UserdevConfig.OBF2SRG), tsrg());
         entries.put(UserdevConfig.meta(UserdevConfig.SRG2MCP),
                 spec.srgToMcp == null ? tsrg() : spec.srgToMcp.getBytes(StandardCharsets.UTF_8));

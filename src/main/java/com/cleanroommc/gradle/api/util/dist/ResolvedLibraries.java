@@ -123,8 +123,8 @@ public final class ResolvedLibraries {
         var version = module.getVersion();
         var prefix = module.getModule() + "-" + version;
         if (version.endsWith(SNAPSHOT) && !stem.startsWith(prefix)) {
-            var timestamped = Pattern.compile(Pattern.quote(module.getModule() + "-"
-                                            + version.substring(0, version.length() - SNAPSHOT.length()))
+            var timestamped = Pattern.compile(Pattern.quote(module.getModule() + "-" + version.substring(0,
+                                                    version.length() - SNAPSHOT.length()))
                             + "-\\d{8}\\.\\d{6}-\\d+")
                     .matcher(stem);
             if (timestamped.lookingAt()) {

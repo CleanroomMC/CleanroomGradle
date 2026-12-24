@@ -73,8 +73,8 @@ class VanillaDistributionLibrariesTest {
         var library = Library.of(name);
         var coordinate = library.coordinate();
         for (var classifier : classifiers) {
-            library.classifier(classifier,
-                    download(coordinate.withClassifier(classifier).path(), "https://example.invalid/" + classifier));
+            library.classifier(classifier, download(coordinate.withClassifier(classifier).path(),
+                            "https://example.invalid/" + classifier));
             library.natives(classifier.substring(LauncherNames.NATIVES_PREFIX.length()), classifier);
         }
         if (withArtifact) {
@@ -94,16 +94,16 @@ class VanillaDistributionLibrariesTest {
         var natives = project.getConfigurations().create("distributionNatives");
         var meta = versionMeta(jar("com.paulscode:soundsystem:20120107"), jar("com.google.guava:guava:21.0"),
                 jar("org.lwjgl.lwjgl:lwjgl:2.9.4-nightly-20150209"),
-                jar("org.lwjgl.lwjgl:lwjgl_util:2.9.4-nightly-20150209"),
-                natives("org.lwjgl.lwjgl:lwjgl-platform:2.9.4-nightly-20150209", "natives-linux", "natives-osx",
+                jar("org.lwjgl.lwjgl:lwjgl_util:2.9.4-nightly-20150209"), natives(
+                        "org.lwjgl.lwjgl:lwjgl-platform:2.9.4-nightly-20150209", "natives-linux", "natives-osx",
                         "natives-windows"),
                 natives("net.java.jinput:jinput-platform:2.0.5", "natives-linux", "natives-osx", "natives-windows"),
                 nativesWithArtifact("com.mojang:text2speech:1.10.3", "natives-linux", "natives-windows"),
                 nativesWithArtifact("ca.weblite:java-objc-bridge:1.0.0", "natives-osx"));
 
         VanillaTasks.addDistributionLibraries(project.getDependencyFactory(), libraries.getDependencies(), meta);
-        VanillaTasks.addDistributionNatives(project.getDependencyFactory(), natives.getDependencies(), meta,
-                Map.of("ca.weblite:java-objc-bridge", "1.2", "com.mojang:text2speech", "1.10.3"));
+        VanillaTasks.addDistributionNatives(project.getDependencyFactory(), natives.getDependencies(), meta, Map.of(
+                        "ca.weblite:java-objc-bridge", "1.2", "com.mojang:text2speech", "1.10.3"));
 
         var libraryNames = names(libraries.getDependencies());
         assertThat(libraryNames).isEqualTo(Set.of("com.paulscode:soundsystem:20120107", "com.google.guava:guava:21.0",
@@ -129,8 +129,8 @@ class VanillaDistributionLibrariesTest {
                 nativesWithArtifact("ca.weblite:java-objc-bridge:1.0.0", "natives-linux", "natives-osx",
                         "natives-windows"));
 
-        VanillaTasks.addNatives(project.getDependencyFactory(), natives.getDependencies(), meta,
-                Map.of("ca.weblite:java-objc-bridge", "1.2", "net.java.jinput:jinput-platform", "2.0.10"));
+        VanillaTasks.addNatives(project.getDependencyFactory(), natives.getDependencies(), meta, Map.of(
+                        "ca.weblite:java-objc-bridge", "1.2", "net.java.jinput:jinput-platform", "2.0.10"));
 
         var nativeNames = names(natives.getDependencies());
         assertThat(nativeNames.size()).isEqualTo(1);

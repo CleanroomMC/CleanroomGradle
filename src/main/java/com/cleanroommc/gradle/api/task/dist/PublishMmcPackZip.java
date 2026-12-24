@@ -290,9 +290,9 @@ public abstract class PublishMmcPackZip extends DefaultTask {
         var local = new ArrayList<Artifact>();
         cleanroom.stream().filter(LibraryJson::isLocal).forEach(local::add);
         lwjgl.stream().filter(LibraryJson::isLocal).forEach(local::add);
-        return new ComponentLibraries(lwjglVersions.iterator().next(),
-                LibraryJson.mmcLibraries(cleanroom, nativeJars()), LibraryJson.mmcLibraries(lwjgl, nativeJars()),
-                local);
+        return new ComponentLibraries(lwjglVersions.iterator().next(), LibraryJson.mmcLibraries(cleanroom,
+                        nativeJars()),
+                LibraryJson.mmcLibraries(lwjgl, nativeJars()), local);
     }
 
     private String instanceCfg() {

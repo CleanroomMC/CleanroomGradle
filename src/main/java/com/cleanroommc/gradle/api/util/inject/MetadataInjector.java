@@ -362,8 +362,8 @@ public final class MetadataInjector {
             if ((method.access & ABSTRACT_OR_NATIVE) != 0) {
                 var first = instance ? 1 : 0;
                 if (count > first) {
-                    this.injector.recordAbstractParameters(this.className, name, descriptor,
-                            List.of(Arrays.copyOfRange(parameters, first, count)));
+                    this.injector.recordAbstractParameters(this.className, name, descriptor, List.of(Arrays.copyOfRange(
+                                    parameters, first, count)));
                 }
                 return;
             }
@@ -377,8 +377,7 @@ public final class MetadataInjector {
             }
             if ("<init>".equals(name)) {
                 // Only constructors that take something beyond `this` are worth an id of their own.
-                return "p_i"
-                        + this.injector.constructorId(this.className, descriptor, parameterCount > 1,
+                return "p_i" + this.injector.constructorId(this.className, descriptor, parameterCount > 1,
                                 this.allowGeneration)
                         + "_";
             }

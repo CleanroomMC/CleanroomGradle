@@ -69,8 +69,8 @@ public abstract class ApplyBinPatches extends DefaultTask {
                 missing.removeAll(contents.keySet());
                 if (!missing.isEmpty()) {
                     throw new IllegalStateException(("%d class(es) that the binpatches change are absent from %s, "
-                            + "the original jar does not match the one the patches were generated against.").formatted(missing.size(),
-                            original.getFileName()));
+                            + "the original jar does not match the one the patches were generated against.").formatted(
+                            missing.size(), original.getFileName()));
                 }
 
                 var outputNames = new TreeSet<>(contents.keySet());

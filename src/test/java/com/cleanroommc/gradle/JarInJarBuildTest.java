@@ -338,8 +338,7 @@ class JarInJarBuildTest extends BaseFunctionalTest {
                   }
                   """);
         var build = this.projectDir.resolve("build.gradle");
-        Files.writeString(build,
-                Files.readString(build)
+        Files.writeString(build, Files.readString(build)
                         .replace("cleanroom.userdev('%s')".formatted(VERSION),
                                 "cleanroom.userdev('%s') { accessTransformers.from('mod_at.cfg') }".formatted(VERSION)));
 
@@ -552,8 +551,8 @@ class JarInJarBuildTest extends BaseFunctionalTest {
         for (var dependency : dependencies) {
             var parts = dependency.split(":");
             declared.append(
-                    "<dependency><groupId>%s</groupId><artifactId>%s</artifactId><version>%s</version></dependency>".formatted(parts[0],
-                            parts[1], parts[2]));
+                    "<dependency><groupId>%s</groupId><artifactId>%s</artifactId><version>%s</version></dependency>".formatted(
+                            parts[0], parts[1], parts[2]));
         }
         pom(directory.resolve(artifact + "-" + version + ".pom"), artifact, version, declared.toString());
         return file;

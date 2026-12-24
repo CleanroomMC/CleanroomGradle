@@ -240,9 +240,8 @@ class PublishMmcPackZipTest {
                     false))).containsExactly("allow linux", "disallow linux-x86_64", "disallow linux-x86",
                     "allow linux-arm64");
             // A family jar is ruled by its declared platform, not by parsing its classifier, even one named natives-*
-            assertThat(rules(library(libraries, "example:unixnative:1.0:natives-unix",
-                    false))).containsExactly("allow linux", "disallow linux-x86_64", "disallow linux-x86",
-                    "allow linux-arm64");
+            assertThat(rules(library(libraries, "example:unixnative:1.0:natives-unix", false))).containsExactly(
+                    "allow linux", "disallow linux-x86_64", "disallow linux-x86", "allow linux-arm64");
 
             assertBlocked(libraries, "com.ibm.icu:icu4j-core-mojang:999999.0-empty");
             assertBlocked(libraries, "com.mojang:patchy:999999.0-empty");
@@ -333,8 +332,8 @@ class PublishMmcPackZipTest {
 
             var mcttfLibrary = library(libraries, "com.cleanroommc:mcttf:0.1.0-beta+local.0", false);
             assertThat(mcttfLibrary.get("MMC-hint").getAsString()).isEqualTo("local");
-            assertThat(mcttfLibrary.getAsJsonObject("downloads").getAsJsonObject("artifact").keySet()).isEqualTo(
-                    Set.of("path", "url", "sha1", "size"));
+            assertThat(mcttfLibrary.getAsJsonObject("downloads").getAsJsonObject("artifact").keySet()).isEqualTo(Set.of(
+                    "path", "url", "sha1", "size"));
 
             var foundationLibrary = library(libraries, "top.outlands:foundation:1.2.3", false);
             assertThat(foundationLibrary.has("MMC-hint")).isFalse();

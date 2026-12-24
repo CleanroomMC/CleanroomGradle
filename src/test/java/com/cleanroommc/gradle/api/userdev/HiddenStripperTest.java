@@ -267,8 +267,7 @@ class HiddenStripperTest {
                 "package api; public class Entity extends old.Base { }", "old.Base",
                 "package old; public class Base { public int size() { return 1; } }"));
         var classpath = this.directory.resolve("loader");
-        var legacy = classes(this.directory.resolve("legacy"),
-                Map.of("legacy.MyEvent",
+        var legacy = classes(this.directory.resolve("legacy"), Map.of("legacy.MyEvent",
                         "package legacy; @old.Mod(\"legacy\") public class MyEvent extends old.Event { "
                                 + "public final int value = 7; public static void fire(old.Event event) { } }",
                         "legacy.Heir", "package legacy; public class Heir extends api.Entity implements Sized { }",
@@ -385,8 +384,7 @@ class HiddenStripperTest {
                 Files.write(file, bytes == null ? this.loader.get(name) : bytes);
             }
         }
-        return javac(this.directory.resolve("mod"),
-                Map.of("mod.Main",
+        return javac(this.directory.resolve("mod"), Map.of("mod.Main",
                         "package mod; public class Main { public static String run() throws Exception { " + body
                                 + " } }"),
                 stripped);

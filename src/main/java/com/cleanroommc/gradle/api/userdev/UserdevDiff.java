@@ -44,6 +44,8 @@ public record UserdevDiff(String text, Set<String> problems) {
     private static final int VISIBLE = Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED;
 
     /**
+     * Compares the loader with what is left of it once the hidden API is stripped.
+     *
      * @param loader    the loader and Minecraft, in one jar
      * @param libraries what the loader compiles against
      */
@@ -135,8 +137,8 @@ public record UserdevDiff(String text, Set<String> problems) {
         after.fields.forEach(field -> fields.put(field.name + field.desc, field));
         for (var field : before.fields) {
             if ((field.access & VISIBLE) != 0 && !fields.containsKey(field.name + field.desc)) {
-                lines.add("- " + Type.getType(field.desc).getClassName() + " " + field.name
-                                + use(api.replacement(field.visibleAnnotations, field.invisibleAnnotations)));
+                lines.add("- " + Type.getType(field.desc).getClassName() + " " + field.name + use(api.replacement(
+                                        field.visibleAnnotations, field.invisibleAnnotations)));
             }
         }
         var methods = keys(after);
@@ -144,8 +146,8 @@ public record UserdevDiff(String text, Set<String> problems) {
             if ((method.access & VISIBLE) != 0
                     && (method.access & Opcodes.ACC_SYNTHETIC) == 0
                     && !methods.containsKey(HiddenStripper.key(method))) {
-                lines.add("- " + describe(before, method)
-                                + use(api.replacement(method.visibleAnnotations, method.invisibleAnnotations)));
+                lines.add("- " + describe(before, method) + use(api.replacement(method.visibleAnnotations,
+                                        method.invisibleAnnotations)));
             }
         }
         var old = keys(before);

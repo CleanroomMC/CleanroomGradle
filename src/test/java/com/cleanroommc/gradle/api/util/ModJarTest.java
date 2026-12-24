@@ -70,8 +70,8 @@ class ModJarTest {
 
     @Test
     void oneClassImplementingModAndClientModFails() throws IOException {
-        var jar = jar("mod.json", MOD_JSON, "example/Both.class",
-                type("example/Both", 0, "java/lang/Object", MOD, CLIENT_MOD));
+        var jar = jar("mod.json", MOD_JSON, "example/Both.class", type("example/Both", 0, "java/lang/Object", MOD,
+                        CLIENT_MOD));
 
         assertThat(labels(ModJar.read(jar)
                         .checkMod(PRIMER))).containsExactly("example.Both in examplemod.jar implements more than one "
@@ -80,9 +80,9 @@ class ModJarTest {
 
     @Test
     void anAbstractBaseWithOneConcreteSubclassPasses() throws IOException {
-        var jar = jar("mod.json", MOD_JSON, "example/Base.class",
-                type("example/Base", Opcodes.ACC_ABSTRACT, "java/lang/Object", MOD), "example/Impl.class",
-                type("example/Impl", 0, "example/Base"));
+        var jar = jar("mod.json", MOD_JSON, "example/Base.class", type("example/Base", Opcodes.ACC_ABSTRACT,
+                        "java/lang/Object", MOD),
+                "example/Impl.class", type("example/Impl", 0, "example/Base"));
 
         assertThat(ModJar.read(jar).checkMod(PRIMER)).isEmpty();
     }
@@ -169,9 +169,8 @@ class ModJarTest {
                 }
                 """);
 
-        assertThat(labels(ModJar.read(jar)
-                        .checkMod(PRIMER))).containsExactly("mod.json in examplemod.jar: $.id 'Example' must match "
-                        + "[a-z][a-z0-9_]{1,63}",
+        assertThat(labels(ModJar.read(jar).checkMod(PRIMER))).containsExactly(
+                "mod.json in examplemod.jar: $.id 'Example' must match " + "[a-z][a-z0-9_]{1,63}",
                 "mod.json in examplemod.jar: $.requires.jei '4.16' must be '*' or a range",
                 "mod.json in examplemod.jar: $.network requires the mod on the server, where 'side' keeps it from "
                         + "loading",
@@ -200,8 +199,8 @@ class ModJarTest {
                 }
                 """);
 
-        assertThat(labels(ModJar.read(jar)
-                        .checkMod(PRIMER))).containsExactly("mod.json in examplemod.jar: $.name must be a string",
+        assertThat(labels(ModJar.read(jar).checkMod(PRIMER))).containsExactly(
+                "mod.json in examplemod.jar: $.name must be a string",
                 "mod.json in examplemod.jar: $.requires.jei.order 'first' must be one of [after, before, none]",
                 "mod.json in examplemod.jar: $.side 'Client' must be one of [both, client, server]",
                 "mod.json in examplemod.jar: $.authors[0].name is required",

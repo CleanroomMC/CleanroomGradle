@@ -348,10 +348,12 @@ public final class UserDevTasks {
             task.dependsOn(main.map(SourceSet::getClassesTaskName));
             jij.listForRun(task, main, caches.getLocalDirectory().file("jij/" + task.getName() + ".mf"), mcpToSrgFile);
         };
-        this.runClient = registerRun(project, cleanroom, userdev, vanilla, Side.CLIENT, srgToMcp,
-                project.files(runtimeClasspath, this.clientExtra, this.natives), modRun);
-        this.runServer = registerRun(project, cleanroom, userdev, vanilla, Side.SERVER, srgToMcp,
-                project.files(runtimeClasspath, this.serverExtra, this.natives), modRun);
+        this.runClient = registerRun(project, cleanroom, userdev, vanilla, Side.CLIENT, srgToMcp, project.files(
+                        runtimeClasspath, this.clientExtra, this.natives),
+                modRun);
+        this.runServer = registerRun(project, cleanroom, userdev, vanilla, Side.SERVER, srgToMcp, project.files(
+                        runtimeClasspath, this.serverExtra, this.natives),
+                modRun);
 
         // The transforms cannot reach an IDE, which takes sources by classifier from a repository
         var wantsSources = project.getProviders()
@@ -390,10 +392,10 @@ public final class UserDevTasks {
                 configuration.setCanBeConsumed(false);
                 configuration.getDependencies().add(sources);
                 configuration.attributes(attributes -> {
-                    attributes.attribute(Category.CATEGORY_ATTRIBUTE,
-                            project.getObjects().named(Category.class, Category.DOCUMENTATION));
-                    attributes.attribute(DocsType.DOCS_TYPE_ATTRIBUTE,
-                            project.getObjects().named(DocsType.class, DocsType.SOURCES));
+                    attributes.attribute(Category.CATEGORY_ATTRIBUTE, project.getObjects()
+                                    .named(Category.class, Category.DOCUMENTATION));
+                    attributes.attribute(DocsType.DOCS_TYPE_ATTRIBUTE, project.getObjects()
+                                    .named(DocsType.class, DocsType.SOURCES));
                 });
                 var metadata = new File(raw.getParentFile(), name + ".module");
                 // Gradle's module cache keeps each file of a version under its own hash directory
@@ -439,8 +441,8 @@ public final class UserDevTasks {
                     }
                     try (var archive = FileSystems.newFileSystem(sourcesJar)) {
                         for (var at : ats) {
-                            AccessTransformers.applyToSources(archive.getPath("/"),
-                                    AccessTransformers.remap(Files.readString(at.toPath()), names));
+                            AccessTransformers.applyToSources(archive.getPath("/"), AccessTransformers.remap(
+                                            Files.readString(at.toPath()), names));
                         }
                     }
                 }
@@ -486,8 +488,7 @@ public final class UserDevTasks {
             FileCollection libraries) {
         var dependencies = project.getDependencies();
         dependencies.getArtifactTypes()
-                .named(ArtifactTypeDefinition.JAR_TYPE,
-                        type -> type.getAttributes()
+                .named(ArtifactTypeDefinition.JAR_TYPE, type -> type.getAttributes()
                                 .attribute(UserdevAttributes.STAGE, UserdevAttributes.RAW)
                                 .attribute(UserdevAttributes.VISIBILITY, UserdevAttributes.ANY));
         var deobf = project.getExtensions().getByType(DeobfExtension.class);
@@ -697,10 +698,10 @@ public final class UserDevTasks {
         configuration.configure(value -> value.attributes(attributes -> {
             attributes.attribute(UserdevAttributes.STAGE, UserdevAttributes.RAW);
             attributes.attribute(UserdevAttributes.ROLE, UserdevAttributes.NATIVES);
-            attributes.attribute(OperatingSystemFamily.OPERATING_SYSTEM_ATTRIBUTE,
-                    objects.named(OperatingSystemFamily.class, platform.operatingSystem().id()));
-            attributes.attribute(MachineArchitecture.ARCHITECTURE_ATTRIBUTE,
-                    objects.named(MachineArchitecture.class, Natives.machineArchitecture(platform)));
+            attributes.attribute(OperatingSystemFamily.OPERATING_SYSTEM_ATTRIBUTE, objects.named(
+                            OperatingSystemFamily.class, platform.operatingSystem().id()));
+            attributes.attribute(MachineArchitecture.ARCHITECTURE_ATTRIBUTE, objects.named(MachineArchitecture.class,
+                            Natives.machineArchitecture(platform)));
         }));
         project.getDependencies().add(configuration.getName(), rawDependency(userdev, UserdevAttributes.NATIVES));
         return configuration;

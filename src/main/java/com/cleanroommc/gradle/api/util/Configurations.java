@@ -49,8 +49,8 @@ public final class Configurations {
     public static void javaRuntimeJar(ObjectFactory objects, AttributeContainer attributes) {
         attributes.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.class, Usage.JAVA_RUNTIME));
         attributes.attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.class, Category.LIBRARY));
-        attributes.attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE,
-                objects.named(LibraryElements.class, LibraryElements.JAR));
+        attributes.attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.class,
+                        LibraryElements.JAR));
     }
 
     public static Dependency firstDependency(Configuration configuration) {

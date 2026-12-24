@@ -127,9 +127,8 @@ class MetadataInjectorTest {
         var input = this.directory.resolve("in.jar");
         var output = this.directory.resolve("out.jar");
         var untouched = "sample".getBytes(StandardCharsets.UTF_8);
-        writeJar(input,
-                Map.of(OWNER + ".class", demoClass(), "other/Ignored.class", demoClass(), "META-INF/MANIFEST.MF",
-                        untouched));
+        writeJar(input, Map.of(OWNER + ".class", demoClass(), "other/Ignored.class", demoClass(),
+                        "META-INF/MANIFEST.MF", untouched));
 
         var access = this.write("access.txt", "PUBLIC " + OWNER + " func_1234_a (ILjava/lang/String;)V");
         var constructors = this.write("constructors.txt", "77 " + OWNER + " (Ljava/lang/String;)V");
@@ -176,8 +175,8 @@ class MetadataInjectorTest {
         writeJar(input, ordered);
 
         var constructors = this.write("constructors.txt", "5 net/minecraft/A (Ljava/lang/String;)V");
-        MetadataInjector.inject(input, output, this.write("access.txt", ""), constructors,
-                this.write("exceptions.txt", ""));
+        MetadataInjector.inject(input, output, this.write("access.txt", ""), constructors, this.write("exceptions.txt",
+                        ""));
 
         var entries = readJar(output);
         assertThat(local(method(read(entries.get("net/minecraft/B.class")), "<init>"), 1).name).isEqualTo("p_i6_1_");

@@ -63,8 +63,8 @@ public final class StratumTasks {
             task.setDescription("Assembles the stratum jar from src/main/resources.");
             task.from(resources);
             task.getInputs().property("cleanroomVersion", version);
-            task.filesMatching(ModJar.STRATUM_FILE,
-                    details -> details.filter(line -> line.replace("${version}", version.get())));
+            task.filesMatching(ModJar.STRATUM_FILE, details -> details.filter(line -> line.replace("${version}",
+                            version.get())));
             task.doLast("checkStratumJar", check);
         });
         project.getTasks().named(BasePlugin.ASSEMBLE_TASK_NAME).configure(task -> task.dependsOn(this.jar));

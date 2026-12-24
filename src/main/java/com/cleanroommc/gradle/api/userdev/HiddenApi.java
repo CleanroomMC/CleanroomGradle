@@ -45,7 +45,7 @@ public final class HiddenApi {
 
     private final Map<String, byte[]> classes;
     private final String annotation;
-    /** by class name, or by package name with a trailing slash */
+    /** By class name, or by package name with a trailing slash. */
     private final Map<String, Mark> marks = new TreeMap<>();
     private final Set<String> hidden = new TreeSet<>();
     private final boolean hidesMembers;
@@ -86,6 +86,8 @@ public final class HiddenApi {
     }
 
     /**
+     * Indexes what {@code annotation} hides in {@code classes}.
+     *
      * @param classes every class of the loader and its Minecraft, by internal name
      */
     static HiddenApi of(Map<String, byte[]> classes, String annotation) {
@@ -155,7 +157,7 @@ public final class HiddenApi {
     }
 
     /**
-     * @return whether the hiding annotation is on a field or method with these annotations
+     * Returns whether the hiding annotation is on a field or method with these annotations.
      */
     boolean marked(List<AnnotationNode> visible, List<AnnotationNode> invisible) {
         return find(visible, annotation) != null || find(invisible, annotation) != null;

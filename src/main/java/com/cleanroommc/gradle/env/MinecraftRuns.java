@@ -53,8 +53,7 @@ public final class MinecraftRuns {
         task.getAssetIndexVersion().convention(versionMeta.map(meta -> meta.assetIndex().id()));
         task.getUUID()
                 .convention(task.getUsername()
-                                .zip(uuidCache,
-                                        (user, cache) -> resolveUuid(offline, cache.getAsFile().toPath(),
+                                .zip(uuidCache, (user, cache) -> resolveUuid(offline, cache.getAsFile().toPath(),
                                                 user).toString()));
     }
 
@@ -94,7 +93,8 @@ public final class MinecraftRuns {
                 if (root != null && root.has("id")) {
                     var dashed = root.get("id")
                             .getAsString()
-                            .replaceFirst("(\\p{XDigit}{8})(\\p{XDigit}{4})(\\p{XDigit}{4})(\\p{XDigit}{4})(\\p{XDigit}+)",
+                            .replaceFirst(
+                                    "(\\p{XDigit}{8})(\\p{XDigit}{4})(\\p{XDigit}{4})(\\p{XDigit}{4})(\\p{XDigit}+)",
                                     "$1-$2-$3-$4-$5");
                     uuid = UUID.fromString(dashed);
                     cacheProperties.setProperty(username, uuid.toString());

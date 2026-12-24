@@ -41,14 +41,14 @@ class UserdevConfigTest {
 
     private static UserdevConfig valid() {
         var download = new UserdevConfig.Download("https://example.invalid/a.jar", "sha1");
-        return new UserdevConfig(1, new UserdevConfig.Minecraft("1.12.2", download, download),
-                new UserdevConfig.Loader("0.7.0-alpha", "14.23.5.2860", "com.cleanroommc", null, null),
-                new UserdevConfig.Inputs("mcp:config:1", "mcp:names:1", "patches:initial:1",
-                        Map.of("accesstransformer", "t:at:1", "decompiler", "t:dec:1", "mergetool", "t:merge:1")),
+        return new UserdevConfig(1, new UserdevConfig.Minecraft("1.12.2", download, download), new UserdevConfig.Loader(
+                        "0.7.0-alpha", "14.23.5.2860", "com.cleanroommc", null, null),
+                new UserdevConfig.Inputs("mcp:config:1", "mcp:names:1", "patches:initial:1", Map.of("accesstransformer",
+                                "t:at:1", "decompiler", "t:dec:1", "mergetool", "t:merge:1")),
                 new UserdevConfig.Layout("a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "q", List.of(),
                         "r", "s", "t"),
-                new UserdevConfig.Runs(new UserdevConfig.Run("L", "T", List.of()),
-                        new UserdevConfig.Run("L", "T", List.of())));
+                new UserdevConfig.Runs(new UserdevConfig.Run("L", "T", List.of()), new UserdevConfig.Run("L", "T",
+                                List.of())));
     }
 
     @Test
@@ -132,8 +132,9 @@ class UserdevConfigTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Unsupported Cleanroom userdev spec 2");
 
-        var missingTool = new UserdevConfig(1, config.minecraft(), config.loader(),
-                new UserdevConfig.Inputs("mcp", "mappings", "patches", Map.of()), config.layout(), config.runs());
+        var missingTool = new UserdevConfig(1, config.minecraft(), config.loader(), new UserdevConfig.Inputs("mcp",
+                        "mappings", "patches", Map.of()),
+                config.layout(), config.runs());
         assertThatThrownBy(missingTool::validate)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("inputs.tools.accesstransformer is required");

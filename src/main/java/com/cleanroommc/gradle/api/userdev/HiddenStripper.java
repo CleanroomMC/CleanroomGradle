@@ -70,6 +70,8 @@ final class HiddenStripper {
     private final Set<String> problems = new TreeSet<>();
 
     /**
+     * Creates a stripper for one archive.
+     *
      * @param own       every class of the archive being stripped, by internal name
      * @param libraries finds the bytes of classes outside the loader and the archive, or null for one it lacks
      */
@@ -658,8 +660,10 @@ final class HiddenStripper {
             if (inherited(method)
                     && !names(method)
                     && !(api.owns(node.name) && api.marked(method.visibleAnnotations, method.invisibleAnnotations))) {
-                into.merge(key(method), method,
-                        (old, next) -> is(old, Opcodes.ACC_ABSTRACT) && !is(next, Opcodes.ACC_ABSTRACT) ? next : old);
+                into.merge(key(method), method, (old, next) -> is(old, Opcodes.ACC_ABSTRACT)
+                                && !is(next, Opcodes.ACC_ABSTRACT)
+                                ? next
+                                : old);
             }
         }
     }
@@ -789,6 +793,8 @@ final class HiddenStripper {
     }
 
     /**
+     * A supertype of a class, as seen from that class.
+     *
      * @param bindings what its type parameters stand for in the class that descends from it, null when unknown
      * @param lost     whether only hidden types stand between the two
      */
@@ -948,8 +954,9 @@ final class HiddenStripper {
             });
             var superclassText = superclass.toString();
             var interfaceText = interfaces.stream().map(SignatureWriter::toString).toList();
-            var formals = node.signature.substring(0,
-                    node.signature.length() - superclassText.length() - String.join("", interfaceText).length());
+            var formals = node.signature.substring(0, node.signature.length() - superclassText.length() - String.join(
+                                    "", interfaceText)
+                                    .length());
             return new Heritage(formals, parameters, superclassText, interfaceText);
         }
 

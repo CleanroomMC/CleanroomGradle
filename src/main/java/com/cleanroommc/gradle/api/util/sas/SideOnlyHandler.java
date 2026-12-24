@@ -569,8 +569,9 @@ public final class SideOnlyHandler {
             var shown = errors.stream().limit(50).toList();
             var suffix = errors.size() > shown.size() ? "\n  ... and " + (errors.size() - shown.size()) + " more" : "";
             throw new IllegalStateException("Invalid " + targetSide.name().toLowerCase(Locale.ROOT)
-                            + " jar: retained bytecode references classes removed by @SideOnly:\n  "
-                            + String.join("\n  ", shown) + suffix);
+                            + " jar: retained bytecode references classes removed by @SideOnly:\n  " + String.join(
+                                    "\n  ", shown)
+                            + suffix);
         }
     }
 

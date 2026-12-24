@@ -229,13 +229,12 @@ class UserdevPipelineTest extends BaseFunctionalTest {
                 "-Pcg.userdev.refmap=mixins.modid.refmap.json");
         var repository = this.projectDir.resolve("local-maven/com/cleanroommc");
         var cleanmix = Files.createDirectories(repository.resolve("cleanmix/0.7.3"));
-        Files.writeString(cleanmix.resolve("cleanmix-0.7.3.pom"),
-                UserdevFixture.pom("com.cleanroommc", "cleanmix", "0.7.3"));
+        Files.writeString(cleanmix.resolve("cleanmix-0.7.3.pom"), UserdevFixture.pom("com.cleanroommc", "cleanmix",
+                        "0.7.3"));
         Files.write(cleanmix.resolve("cleanmix-0.7.3.jar"), new byte[0]);
         var module = repository.resolve("cleanroom-userdev/0.7.0-alpha/cleanroom-userdev-0.7.0-alpha.module");
         var library = "{\"group\":\"com.cleanroommc\",\"module\":\"fixture-library\",\"version\":{\"requires\":\"1\"}}";
-        Files.writeString(module,
-                Files.readString(module)
+        Files.writeString(module, Files.readString(module)
                         .replace(library,
                                 library
                                         + ",{\"group\":\"com.cleanroommc\",\"module\":\"cleanmix\",\"version\":{\"requires\":\"0.7.3\"}}"));

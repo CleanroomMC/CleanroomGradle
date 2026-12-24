@@ -280,14 +280,14 @@ class WriteInstallProfileTest {
         task.getUniversalJar().fileValue(file("cleanroom-1.0.0-universal.jar", "cleanroom").toFile());
         task.getLibraries().add(library(project, "org.lwjgl:lwjgl:3.4.2", file("lwjgl-3.4.2.jar", "lwjgl3")));
         task.getLibraries()
-                .add(library(project, "org.lwjgl.lwjgl:lwjgl:2.9.4-nightly-20150209",
-                        file("lwjgl-2.9.4-nightly-20150209.jar", "lwjgl2")));
+                .add(library(project, "org.lwjgl.lwjgl:lwjgl:2.9.4-nightly-20150209", file(
+                                "lwjgl-2.9.4-nightly-20150209.jar", "lwjgl2")));
         task.getNativeLibraries()
-                .add(library(project, "org.lwjgl.lwjgl:lwjgl-platform:2.9.4-nightly-20150209:natives-linux",
-                        file("lwjgl-platform-2.9.4-nightly-20150209-natives-linux.jar", "lwjgl2 native")));
+                .add(library(project, "org.lwjgl.lwjgl:lwjgl-platform:2.9.4-nightly-20150209:natives-linux", file(
+                                "lwjgl-platform-2.9.4-nightly-20150209-natives-linux.jar", "lwjgl2 native")));
         task.getNativeLibraries()
-                .add(library(project, "com.mojang:text2speech:1.10.3:natives-linux",
-                        file("text2speech-1.10.3-natives-linux.jar", "narrator")));
+                .add(library(project, "com.mojang:text2speech:1.10.3:natives-linux", file(
+                                "text2speech-1.10.3-natives-linux.jar", "narrator")));
         task.getVersionMeta().set(versionMeta("--username ${auth_player_name}"));
 
         task.write();

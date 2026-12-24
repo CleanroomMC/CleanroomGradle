@@ -50,8 +50,8 @@ public record JarStructure(Map<String, ClassEntry> classes) {
                 Collector collector = new Collector();
                 reader.accept(collector, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
                 if (!collector.methods.isEmpty() || !collector.fields.isEmpty()) {
-                    classes.put(collector.internalName,
-                            new ClassEntry(collector.internalName, collector.methods, collector.fields));
+                    classes.put(collector.internalName, new ClassEntry(collector.internalName, collector.methods,
+                                    collector.fields));
                 }
             }
         } catch (IOException e) {

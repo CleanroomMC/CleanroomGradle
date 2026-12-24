@@ -58,8 +58,8 @@ class BinDeltaTest {
             if (original.length > 16 && revised.length > 16) {
                 var offset = random.nextInt(original.length - 16);
                 var at = random.nextInt(revised.length - 16);
-                System.arraycopy(original, offset, revised, at,
-                        Math.min(48, Math.min(original.length - offset, revised.length - at)));
+                System.arraycopy(original, offset, revised, at, Math.min(48, Math.min(original.length - offset,
+                                        revised.length - at)));
             }
             assertRoundTrip(original, revised);
         }

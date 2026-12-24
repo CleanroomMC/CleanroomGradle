@@ -119,8 +119,8 @@ public abstract class DownloadAssets extends DefaultTask {
                     .map(problem -> "  - %s: %s (%s)".formatted(problem.name(), problem.reason(), problem.target()))
                     .collect(Collectors.joining("\n"));
             var remainder = problems.size() > 20 ? "\n  ... and " + (problems.size() - 20) + " more" : "";
-            var details = "Gradle is offline and %d Minecraft asset(s) are missing or invalid:\n%s%s".formatted(problems.size(),
-                    shown, remainder);
+            var details = "Gradle is offline and %d Minecraft asset(s) are missing or invalid:\n%s%s".formatted(
+                    problems.size(), shown, remainder);
             var solution = "Run " + getName() + " once without --offline to repair the shared asset cache.";
             throw CleanroomProblems.throwing(getProblems(), new GradleException(details + "\n" + solution),
                     CleanroomProblems.OFFLINE_ASSETS,
@@ -174,23 +174,22 @@ public abstract class DownloadAssets extends DefaultTask {
                     }
                     if (size != params.getSize().get()) {
                         Files.deleteIfExists(target);
-                        throw new IOException(
-                                "Asset %s had mismatching sizes. Downloaded %s | Expected %s".formatted(target.toAbsolutePath(),
-                                        size, params.getSize().get()));
+                        throw new IOException("Asset %s had mismatching sizes. Downloaded %s | Expected %s".formatted(
+                                target.toAbsolutePath(), size, params.getSize().get()));
                     }
                     var actualSha1 = IO.sha1(target);
                     if (!actualSha1.equalsIgnoreCase(params.getSha1().get())) {
                         Files.deleteIfExists(target);
                         throw new IOException(
-                                "Asset %s had mismatching checksums. Downloaded %s | Expected %s".formatted(target.toAbsolutePath(),
-                                        actualSha1, params.getSha1().get()));
+                                "Asset %s had mismatching checksums. Downloaded %s | Expected %s".formatted(
+                                        target.toAbsolutePath(), actualSha1, params.getSha1().get()));
                     }
                     return;
                 } catch (IOException e) {
                     if (retry == 4) {
-                        throw new RuntimeException("Failed to download %s to %s after 5 attempts. Check network access, then rerun downloadAssets.".formatted(params.getSourceUrl()
-                                                .get(),
-                                        params.getTargetFile().get()),
+                        throw new RuntimeException(
+                                "Failed to download %s to %s after 5 attempts. Check network access, then rerun downloadAssets.".formatted(
+                                        params.getSourceUrl().get(), params.getTargetFile().get()),
                                 e);
                     }
                 }

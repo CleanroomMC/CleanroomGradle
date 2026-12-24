@@ -57,8 +57,8 @@ public abstract class PatchDevEnvironment implements Named {
             return;
         }
         if (directory.exists() || !directory.mkdirs()) {
-            throw new InvalidUserDataException(
-                    "%s for %s is not a directory and could not be created!".formatted(property, environment));
+            throw new InvalidUserDataException("%s for %s is not a directory and could not be created!".formatted(
+                    property, environment));
         }
     }
 
