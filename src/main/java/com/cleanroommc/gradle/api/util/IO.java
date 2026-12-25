@@ -285,25 +285,23 @@ public final class IO {
 
     public static void downloadWithETag(String url, File dest) {
         try {
-            var parent = dest.getParentFile();
-            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
-                throw new IOException("Could not create destination directory " + parent);
+            var target = dest.toPath().toAbsolutePath();
+            var parent = target.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
             }
-            var etagFile = new File(dest.getParent(), dest.getName() + ".etag");
+            var etagPath = target.resolveSibling(target.getFileName() + ".etag");
             var builder = HttpRequest.newBuilder(URI.create(url));
-            if (dest.exists() && etagFile.exists()) {
-                builder.header("If-None-Match", Files.readString(etagFile.toPath()).strip());
+            if (Files.isRegularFile(target) && Files.isRegularFile(etagPath)) {
+                builder.header("If-None-Match", Files.readString(etagPath, StandardCharsets.UTF_8).strip());
             }
             var response = httpClient().send(builder.GET().build(), HttpResponse.BodyHandlers.ofByteArray());
             if (response.statusCode() == 200) {
-                Files.write(dest.toPath(), response.body());
-                response.headers().firstValue("ETag").ifPresent(etag -> {
-                    try {
-                        Files.writeString(etagFile.toPath(), etag);
-                    } catch (IOException e) {
-                        throw new UncheckedIOException(e);
-                    }
-                });
+                writeAtomically(target, response.body());
+                var etag = response.headers().firstValue("ETag");
+                if (etag.isPresent()) {
+                    writeAtomically(etagPath, etag.get().getBytes(StandardCharsets.UTF_8));
+                }
             } else if (response.statusCode() != 304) {
                 throw new RuntimeException("HTTP " + response.statusCode() + " downloading " + url + " to " + dest
                                 + ". Check the URL, proxy, and repository availability.");
@@ -340,6 +338,17 @@ public final class IO {
         }
         if (client != null) {
             client.close();
+        }
+    }
+
+    private static void writeAtomically(Path target, byte[] bytes) throws IOException {
+        var directory = target.toAbsolutePath().getParent();
+        var temp = Files.createTempFile(directory, target.getFileName() + ".", ".tmp");
+        try {
+            Files.write(temp, bytes);
+            move(temp, target);
+        } finally {
+            Files.deleteIfExists(temp);
         }
     }
 

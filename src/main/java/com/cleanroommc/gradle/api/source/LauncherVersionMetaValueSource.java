@@ -20,6 +20,9 @@ import org.gradle.api.provider.ValueSource;
 import org.gradle.api.provider.ValueSourceParameters;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 
 /**
  * Resolves the {@link VersionJson} of an arbitrary Minecraft version through Mojang's launcher manifest:
@@ -62,6 +65,13 @@ public abstract class LauncherVersionMetaValueSource
                         + "Run the requested task once without --offline to download %s.").formatted(version, metaFile,
                         metaUrl);
                 throw new IllegalStateException(message);
+            }
+            try {
+                var metaPath = metaFile.toPath();
+                Files.deleteIfExists(metaPath);
+                Files.deleteIfExists(metaPath.resolveSibling(metaFile.getName() + ".etag"));
+            } catch (IOException e) {
+                throw new UncheckedIOException("Failed to remove corrupt metadata cache at " + metaFile, e);
             }
             IO.downloadWithETag(metaUrl, metaFile);
             var actualSha1 = IO.sha1(metaFile);
