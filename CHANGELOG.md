@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.32.1 - 2026-12-25
+
+### Build and Dependencies
+
+- **deps**: Update default initial-patches to 1.4.0 *[commit by [@Rongmario](https://github.com/Rongmario) in [156a4c8](https://github.com/CleanroomMC/CleanroomGradle/commit/156a4c888c3e68e0026b45cdaa7ab95820033653)]*
+
+**Full Changelog**: https://github.com/CleanroomMC/CleanroomGradle/compare/0.32.0...0.32.1
+
 ## 0.32.0 - 2026-12-25
 
 ### Feature
