@@ -50,6 +50,8 @@ import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 import javax.inject.Inject;
 
 /**
@@ -67,6 +69,8 @@ public abstract class PrepareUserdev implements TransformAction<PrepareUserdev.P
     static final String USERDEV = "userdev.jar";
     /** Vanilla Minecraft in SRG names, which the shipped source patches apply to once decompiled. */
     static final String SOURCE_INPUT = "source-input.jar";
+
+    private static final ConcurrentHashMap<Path, ReentrantLock> ACQUIRE_LOCKS = new ConcurrentHashMap<>();
 
     @InputArtifact
     @PathSensitive(PathSensitivity.NONE)
@@ -165,19 +169,22 @@ public abstract class PrepareUserdev implements TransformAction<PrepareUserdev.P
     }
 
     private Path acquire(UserdevConfig.Download download, Path target) throws IOException {
-        Files.createDirectories(target.getParent());
-        var lockPath = target.resolveSibling(target.getFileName() + ".lock");
+        var normalizedTarget = target.toAbsolutePath().normalize();
+        Files.createDirectories(normalizedTarget.getParent());
+        var lockPath = normalizedTarget.resolveSibling(normalizedTarget.getFileName() + ".lock");
+        var jvmLock = ACQUIRE_LOCKS.computeIfAbsent(lockPath, _ -> new ReentrantLock());
+        jvmLock.lock();
         try (var channel = FileChannel.open(lockPath, StandardOpenOption.CREATE,
                 StandardOpenOption.WRITE); var ignored = channel.lock()) {
-            if (IO.sha1Match(target, download.sha1())) {
-                return target;
+            if (IO.sha1Match(normalizedTarget, download.sha1())) {
+                return normalizedTarget;
             }
             if (getParameters().getOffline().get()) {
-                throw new IllegalStateException("Minecraft " + target.getFileName()
+                throw new IllegalStateException("Minecraft " + normalizedTarget.getFileName()
                                 + " is missing or corrupt in the shared cache. "
                                 + "Resolve userdev once without --offline to repair it.");
             }
-            var temporary = target.resolveSibling(target.getFileName() + ".part");
+            var temporary = normalizedTarget.resolveSibling(normalizedTarget.getFileName() + ".part");
             var request = HttpRequest.newBuilder(URI.create(download.url()))
                     .timeout(Duration.ofMinutes(5))
                     .GET()
@@ -187,16 +194,19 @@ public abstract class PrepareUserdev implements TransformAction<PrepareUserdev.P
                 if (response.statusCode() / 100 != 2) {
                     throw new IOException("HTTP " + response.statusCode() + " downloading " + download.url());
                 }
+                if (!IO.sha1Match(temporary, download.sha1())) {
+                    throw new IllegalStateException("SHA-1 mismatch downloading " + download.url() + ".");
+                }
+                IO.move(temporary, normalizedTarget);
+                return normalizedTarget;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new IOException("Interrupted downloading " + download.url(), e);
-            }
-            if (!IO.sha1Match(temporary, download.sha1())) {
+            } finally {
                 Files.deleteIfExists(temporary);
-                throw new IllegalStateException("SHA-1 mismatch downloading " + download.url() + ".");
             }
-            IO.move(temporary, target);
-            return target;
+        } finally {
+            jvmLock.unlock();
         }
     }
 
