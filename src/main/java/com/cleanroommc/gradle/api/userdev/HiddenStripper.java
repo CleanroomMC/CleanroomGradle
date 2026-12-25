@@ -578,6 +578,10 @@ final class HiddenStripper {
         }
         if (node.recordComponents != null) {
             changed |= node.recordComponents.removeIf(each -> mentions(each.descriptor) || mentions(each.signature));
+            for (var component : node.recordComponents) {
+                changed |= dropHidden(component.visibleAnnotations) | dropHidden(component.invisibleAnnotations)
+                        | dropHidden(component.visibleTypeAnnotations) | dropHidden(component.invisibleTypeAnnotations);
+            }
         }
         if (node.permittedSubclasses != null && node.permittedSubclasses.removeIf(api::hides)) {
             changed = true;

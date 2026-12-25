@@ -250,6 +250,18 @@ class HiddenStripperTest {
     }
 
     @Test
+    void recordComponentAnnotationsThatNameHiddenTypesGo() throws Exception {
+        loader(Map.of("old.Tag",
+                "package old; @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) "
+                        + "public @interface Tag { }",
+                "api.Holder", "package api; public record Holder(@old.Tag int value) { }"));
+
+        var components = node("api/Holder").recordComponents;
+        assertThat(components).hasSize(1);
+        assertThat(components.getFirst().visibleAnnotations).isNullOrEmpty();
+    }
+
+    @Test
     void aMinecraftMemberCannotBeHidden() throws Exception {
         loader(Map.of("net.minecraft.block.Block",
                 "package net.minecraft.block; public class Block { @mark.HideFromUserdev public int hidden; }"));
