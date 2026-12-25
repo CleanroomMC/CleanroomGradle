@@ -430,19 +430,77 @@ public final class JarInJar {
     }
 
     static String intersect(List<String> ranges) {
-        Bound result = null;
+        List<Bound> current = null;
         for (var range : ranges) {
-            var bound = Bound.parse(range);
-            if (bound == null) {
-                // A union of intervals is passed through as written
+            var next = parseIntervals(range);
+            if (next == null) {
                 return range;
             }
-            result = result == null ? bound : result.intersect(bound);
-            if (result == null) {
+            if (current == null) {
+                current = next;
+                continue;
+            }
+            var merged = new ArrayList<Bound>();
+            for (var left : current) {
+                for (var right : next) {
+                    var overlap = left.intersect(right);
+                    if (overlap != null) {
+                        merged.add(overlap);
+                    }
+                }
+            }
+            if (merged.isEmpty()) {
                 return null;
             }
+            current = merged;
         }
-        return result == null ? null : result.toString();
+        if (current == null) {
+            return null;
+        }
+        return current.stream().map(Bound::toString).collect(Collectors.joining(","));
+    }
+
+    private static List<Bound> parseIntervals(String range) {
+        if (range == null || range.isEmpty()) {
+            return null;
+        }
+        var single = Bound.parse(range);
+        if (single != null) {
+            return List.of(single);
+        }
+        var intervals = new ArrayList<Bound>();
+        int start = 0;
+        while (start < range.length()) {
+            int close = -1;
+            for (int i = start + 1; i < range.length(); i++) {
+                char c = range.charAt(i);
+                if (c == ']' || c == ')') {
+                    close = i;
+                    break;
+                }
+            }
+            if (close < 0) {
+                return null;
+            }
+            var bound = Bound.parse(range.substring(start, close + 1));
+            if (bound == null) {
+                return null;
+            }
+            intervals.add(bound);
+            start = close + 1;
+            if (start < range.length()) {
+                if (range.charAt(start) != ',') {
+                    return null;
+                }
+                start++;
+            }
+        }
+        return intervals.isEmpty() ? null : intervals;
+    }
+
+    private static boolean containsVersion(String range, String version) {
+        var intervals = parseIntervals(range);
+        return intervals == null || intervals.stream().anyMatch(bound -> bound.contains(version));
     }
 
     static int compareVersions(String a, String b) {
@@ -853,8 +911,7 @@ public final class JarInJar {
             return floor;
         }
         var intersected = intersect(ranges);
-        var bound = Bound.parse(intersected);
-        if (intersected == null || bound != null && !bound.contains(identity.version())) {
+        if (intersected == null || !containsVersion(intersected, identity.version())) {
             throw reporter.fail(CleanroomProblems.JIJ_RANGE,
                     identity.key() + " resolved to " + identity.version() + ", which not every requester accepts, so "
                             + "Bedrock would refuse it at launch. " + String.join(", ", asked) + ".",
@@ -902,9 +959,12 @@ public final class JarInJar {
         }
         if (version.endsWith(".+")) {
             var prefix = version.substring(0, version.length() - 2);
+            if (prefix.isEmpty()) {
+                return null;
+            }
             var dot = prefix.lastIndexOf('.');
             var last = prefix.substring(dot + 1);
-            if (!last.chars().allMatch(Character::isDigit)) {
+            if (last.isEmpty() || !last.chars().allMatch(Character::isDigit)) {
                 return "[" + prefix + ",)";
             }
             return "[" + prefix + "," + prefix.substring(0, dot + 1) + (Long.parseLong(last) + 1) + ")";

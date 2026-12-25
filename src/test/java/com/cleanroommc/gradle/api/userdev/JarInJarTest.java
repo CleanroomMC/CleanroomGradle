@@ -107,6 +107,13 @@ class JarInJarTest {
     }
 
     @Test
+    void intersectsUnionRangesWithoutDroppingOtherConstraintsAndHandlesDotPlus() {
+        assertThat(JarInJar.intersect(List.of("[2.0,3.0)", "[1.0,1.5],[2.0,2.5]"))).isEqualTo("[2.0,2.5]");
+        assertThat(JarInJar.intersect(List.of("[3.0,4.0)", "[1.0,1.5],[2.0,2.5]"))).isNull();
+        assertThat(JarInJar.range(constraint(".+", "", ""))).isNull();
+    }
+
+    @Test
     void checksVersionsAgainstBounds() {
         var range = JarInJar.Bound.parse("(1.0,2.0]");
         assertThat(range.contains("1.0")).isFalse();
