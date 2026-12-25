@@ -56,7 +56,7 @@ import java.util.Locale;
 
 public final class MCPTasks {
 
-    public static final String DEFAULT_INITIAL_PATCHES = "com.cleanroommc:initial-patches:1.3.0";
+    public static final String DEFAULT_INITIAL_PATCHES = "com.cleanroommc:initial-patches:1.4.0";
 
     private static final String GROUP_NAME = "MCP";
 
