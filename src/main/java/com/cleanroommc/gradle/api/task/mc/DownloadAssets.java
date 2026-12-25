@@ -39,7 +39,9 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.stream.Collectors;
 import javax.inject.Inject;
@@ -83,6 +85,7 @@ public abstract class DownloadAssets extends DefaultTask {
                 .values()
                 .stream()
                 .map(asset -> new File(objectsDirectory, asset.path()))
+                .distinct()
                 .toList();
     }
 
@@ -101,9 +104,13 @@ public abstract class DownloadAssets extends DefaultTask {
         var objectsDirectory = this.getObjects().get().getAsFile();
         var assets = assetIndex.objects();
         var problems = new ArrayList<AssetProblem>();
+        var seenTargets = new HashSet<File>();
         for (var entry : assets.entrySet()) {
             var asset = entry.getValue();
             var target = new File(objectsDirectory, asset.path());
+            if (!seenTargets.add(target)) {
+                continue;
+            }
             var problem = problem(target, asset);
             if (problem != null) {
                 problems.add(new AssetProblem(entry.getKey(), asset, target, problem));
@@ -165,25 +172,29 @@ public abstract class DownloadAssets extends DefaultTask {
         public void execute() {
             var params = this.getParameters();
             for (int retry = 0; retry < 5; retry++) {
+                var target = params.getTargetFile().get().toPath().toAbsolutePath();
+                Path temporary = null;
                 try (var is = params.getSourceUrl().get().openStream()) {
-                    var target = params.getTargetFile().get().toPath();
-                    Files.createDirectories(target.toAbsolutePath().getParent());
+                    var parent = target.getParent();
+                    if (parent != null) {
+                        Files.createDirectories(parent);
+                    }
+                    temporary = Files.createTempFile(parent, target.getFileName() + ".", ".part");
                     long size;
-                    try (var os = Files.newOutputStream(target)) {
+                    try (var os = Files.newOutputStream(temporary)) {
                         size = is.transferTo(os);
                     }
                     if (size != params.getSize().get()) {
-                        Files.deleteIfExists(target);
                         throw new IOException("Asset %s had mismatching sizes. Downloaded %s | Expected %s".formatted(
-                                target.toAbsolutePath(), size, params.getSize().get()));
+                                target, size, params.getSize().get()));
                     }
-                    var actualSha1 = IO.sha1(target);
+                    var actualSha1 = IO.sha1(temporary);
                     if (!actualSha1.equalsIgnoreCase(params.getSha1().get())) {
-                        Files.deleteIfExists(target);
                         throw new IOException(
-                                "Asset %s had mismatching checksums. Downloaded %s | Expected %s".formatted(
-                                        target.toAbsolutePath(), actualSha1, params.getSha1().get()));
+                                "Asset %s had mismatching checksums. Downloaded %s | Expected %s".formatted(target,
+                                        actualSha1, params.getSha1().get()));
                     }
+                    IO.move(temporary, target);
                     return;
                 } catch (IOException e) {
                     if (retry == 4) {
@@ -191,6 +202,14 @@ public abstract class DownloadAssets extends DefaultTask {
                                 "Failed to download %s to %s after 5 attempts. Check network access, then rerun downloadAssets.".formatted(
                                         params.getSourceUrl().get(), params.getTargetFile().get()),
                                 e);
+                    }
+                } finally {
+                    if (temporary != null) {
+                        try {
+                            Files.deleteIfExists(temporary);
+                        } catch (IOException ignored) {
+                            // Best-effort cleanup of temp download
+                        }
                     }
                 }
             }
