@@ -53,7 +53,6 @@ public final class ModJar {
     private static final List<String> MOD_ENTRYPOINTS = List.of("com/cleanroommc/cleanroom/mod/Mod",
             "com/cleanroommc/cleanroom/mod/ClientMod", "com/cleanroommc/cleanroom/mod/ServerMod");
     private static final String[] LABELS = { "Mod", "ClientMod", "ServerMod", "Primer" };
-    private static final Pattern RANGE = Pattern.compile("[\\[(][^\\[\\]()]*[\\])](,[\\[(][^\\[\\]()]*[\\])])*");
     private static final Set<String> MOD_ONLY = Set.of("kind", "side", "network", "checkForTamper", "updates", "mixins",
             "accessTransformers", "primer", "instance");
 
@@ -380,6 +379,102 @@ public final class ModJar {
      */
     private record Check(boolean stratum, String prefix, List<Finding> findings) {
 
+        private static boolean isValidRange(String spec) {
+            if (spec.isEmpty()) {
+                return false;
+            }
+            int i = 0;
+            while (i < spec.length()) {
+                char open = spec.charAt(i);
+                if (open != '[' && open != '(') {
+                    return false;
+                }
+                int closeIndex = -1;
+                for (int j = i + 1; j < spec.length(); j++) {
+                    char c = spec.charAt(j);
+                    if (c == '[' || c == '(') {
+                        return false;
+                    }
+                    if (c == ']' || c == ')') {
+                        closeIndex = j;
+                        break;
+                    }
+                }
+                if (closeIndex < 0) {
+                    return false;
+                }
+                char close = spec.charAt(closeIndex);
+                String body = spec.substring(i + 1, closeIndex);
+                if (!isValidRestriction(open == '[', close == ']', body)) {
+                    return false;
+                }
+                i = closeIndex + 1;
+                if (i < spec.length()) {
+                    if (spec.charAt(i) != ',' || i + 1 == spec.length()) {
+                        return false;
+                    }
+                    i++;
+                }
+            }
+            return true;
+        }
+
+        private static boolean isValidRestriction(boolean lowerInclusive, boolean upperInclusive, String body) {
+            int comma = body.indexOf(',');
+            if (comma < 0) {
+                return lowerInclusive && upperInclusive && !body.trim().isEmpty();
+            }
+            if (body.indexOf(',', comma + 1) >= 0) {
+                return false;
+            }
+            String lower = body.substring(0, comma).trim();
+            String upper = body.substring(comma + 1).trim();
+            if (!lower.isEmpty() && !upper.isEmpty()) {
+                int order = compareVersions(lower, upper);
+                if (order > 0 || order == 0 && !(lowerInclusive && upperInclusive)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static int compareVersions(String left, String right) {
+            String[] a = left.split("[.-]");
+            String[] b = right.split("[.-]");
+            int max = Math.max(a.length, b.length);
+            for (int i = 0; i < max; i++) {
+                String leftPart = i < a.length ? a[i] : "0";
+                String rightPart = i < b.length ? b[i] : "0";
+                boolean leftNumeric = !leftPart.isEmpty() && leftPart.chars().allMatch(Character::isDigit);
+                boolean rightNumeric = !rightPart.isEmpty() && rightPart.chars().allMatch(Character::isDigit);
+                int cmp;
+                if (leftNumeric && rightNumeric) {
+                    String leftNormalized = stripLeadingZeros(leftPart);
+                    String rightNormalized = stripLeadingZeros(rightPart);
+                    cmp = Integer.compare(leftNormalized.length(), rightNormalized.length());
+                    if (cmp == 0) {
+                        cmp = leftNormalized.compareTo(rightNormalized);
+                    }
+                } else if (leftNumeric != rightNumeric) {
+                    cmp = leftNumeric ? 1 : -1;
+                } else {
+                    cmp = leftPart.compareToIgnoreCase(rightPart);
+                }
+                if (cmp != 0) {
+                    return cmp;
+                }
+            }
+            return 0;
+        }
+
+        private static String stripLeadingZeros(String digits) {
+            int i = 0;
+            while (i + 1 < digits.length() && digits.charAt(i) == '0') {
+                i++;
+            }
+            return digits.substring(i);
+        }
+
         void problem(String path, String message, String solution) {
             this.findings.add(Finding.descriptor(this.prefix + path + " " + message, solution));
         }
@@ -448,9 +543,9 @@ public final class ModJar {
             people(json, "contributors");
             string(json, "$", "credits");
             choice(json, "$", "kind", "mod", "library", "api");
-            for (var key : List.of("before", "after", "provides")) {
-                strings(json, "$", key);
-            }
+            ordering(json, "$", "before");
+            ordering(json, "$", "after");
+            strings(json, "$", "provides");
             var tamper = json.get("checkForTamper");
             if (tamper != null && !(tamper instanceof JsonPrimitive bool && bool.isBoolean())) {
                 problem("$.checkForTamper", "must be true or false", "Set checkForTamper to true or false");
@@ -493,6 +588,9 @@ public final class ModJar {
             }
             var at = "$." + relation;
             for (var rule : rules.entrySet()) {
+                if (rule.getKey().equals("*")) {
+                    problem(at, "can't hold '*', name each mod instead", "Name each mod explicitly");
+                }
                 if (rule.getValue() instanceof JsonObject object) {
                     var path = at + "." + rule.getKey();
                     range(path + ".version", string(object, path, "version"));
@@ -509,7 +607,7 @@ public final class ModJar {
         }
 
         private void range(String path, String range) {
-            if (range != null && !range.equals("*") && !RANGE.matcher(range).matches()) {
+            if (range != null && !range.equals("*") && !isValidRange(range)) {
                 problem(path, "'" + range + "' must be '*' or a range",
                         "Use '*' or a range such as '[1.2,)' or '[1.0,2.0)'");
             }
@@ -543,10 +641,10 @@ public final class ModJar {
                 return;
             }
             choice(primer, "$.primer", "stage", "early", "late");
-            strings(primer, "$.primer", "before");
-            strings(primer, "$.primer", "after");
+            ordering(primer, "$.primer", "before");
+            ordering(primer, "$.primer", "after");
             if (object(primer, "$.primer", "coremods") instanceof JsonObject coremods) {
-                var named = !strings(coremods, "$.primer.coremods", "before").isEmpty() | !strings(coremods,
+                var named = !ordering(coremods, "$.primer.coremods", "before").isEmpty() | !ordering(coremods,
                                 "$.primer.coremods", "after").isEmpty();
                 if (named && primer.has("stage")) {
                     problem("$.primer.stage",
@@ -554,6 +652,14 @@ public final class ModJar {
                             "Remove primer.stage");
                 }
             }
+        }
+
+        private List<String> ordering(JsonObject parent, String at, String key) {
+            var values = strings(parent, at, key);
+            if (values.contains("*")) {
+                problem(at + "." + key, "can't hold '*', name each mod instead", "Name each mod explicitly");
+            }
+            return values;
         }
 
         private void instance(JsonObject json) {

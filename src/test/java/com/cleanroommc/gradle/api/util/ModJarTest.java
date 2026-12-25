@@ -236,6 +236,49 @@ class ModJarTest {
                         + "in a stratum, which holds no code");
     }
 
+    @Test
+    void rejectsWildcardTargetsAndMalformedMavenRanges() throws IOException {
+        var invalid = jar("mod.json",
+                """
+                {
+                    "id": "examplemod",
+                    "version": "1.0.0",
+                    "requires": {"*": "*", "a": "[]", "b": "(1.0)", "c": "[1.0,2.0,3.0]", "d": "[2.0,1.0]"},
+                    "before": ["*"],
+                    "after": ["*"],
+                    "primer": {
+                        "before": ["*"],
+                        "after": ["*"],
+                        "coremods": {"before": ["*"], "after": ["*"]}
+                    }
+                }
+                """,
+                "example/TestPrimer.class", type("example/TestPrimer", 0, "java/lang/Object", PRIMER));
+
+        assertThat(labels(ModJar.read(invalid).checkMod(PRIMER))).containsExactlyInAnyOrder(
+                "mod.json in examplemod.jar: $.requires can't hold '*', name each mod instead",
+                "mod.json in examplemod.jar: $.requires.a '[]' must be '*' or a range",
+                "mod.json in examplemod.jar: $.requires.b '(1.0)' must be '*' or a range",
+                "mod.json in examplemod.jar: $.requires.c '[1.0,2.0,3.0]' must be '*' or a range",
+                "mod.json in examplemod.jar: $.requires.d '[2.0,1.0]' must be '*' or a range",
+                "mod.json in examplemod.jar: $.before can't hold '*', name each mod instead",
+                "mod.json in examplemod.jar: $.after can't hold '*', name each mod instead",
+                "mod.json in examplemod.jar: $.primer.before can't hold '*', name each mod instead",
+                "mod.json in examplemod.jar: $.primer.after can't hold '*', name each mod instead",
+                "mod.json in examplemod.jar: $.primer.coremods.before can't hold '*', name each mod instead",
+                "mod.json in examplemod.jar: $.primer.coremods.after can't hold '*', name each mod instead");
+
+        var valid = jar("mod.json",
+                """
+                {
+                    "id": "examplemod",
+                    "version": "1.0.0",
+                    "requires": {"a": "[1.0]", "b": "[1.0,)", "c": "(,2.0]", "d": "[1.0,1.5],[2.0,)"}
+                }
+                """);
+        assertThat(ModJar.read(valid).checkMod(PRIMER)).isEmpty();
+    }
+
     private Path jar(Map<String, Object> entries) throws IOException {
         var jar = this.directory.resolve("examplemod.jar");
         try (var output = new ZipOutputStream(Files.newOutputStream(jar))) {
