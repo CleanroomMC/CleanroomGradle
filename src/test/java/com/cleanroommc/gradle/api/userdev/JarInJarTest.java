@@ -10,12 +10,18 @@
 
 package com.cleanroommc.gradle.api.userdev;
 
+import com.cleanroommc.gradle.api.ext.JijExtension;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import org.gradle.api.artifacts.VersionConstraint;
+import org.gradle.api.plugins.JavaPluginExtension;
+import org.gradle.api.tasks.JavaExec;
+import org.gradle.api.tasks.SourceSet;
+import org.gradle.testfixtures.ProjectBuilder;
 
 import net.minecraftforge.srgutils.IMappingFile;
 
@@ -27,6 +33,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.jar.Manifest;
 
 import static com.cleanroommc.gradle.JarFixture.MCP_TO_SRG;
 import static com.cleanroommc.gradle.JarFixture.calling;
@@ -157,6 +164,48 @@ class JarInJarTest {
         assertThat(mcpScan.mcpNamed()).isTrue();
         assertThat(mcpScan.leaf()).isTrue();
         assertThat(JarInJar.scan(file("srg.jar", srg, Map.of()), mappings).mcpNamed()).isFalse();
+    }
+
+    @Test
+    void listForRunUsesExistingClassesDirectoryWhenJavaOutputIsAbsent() throws IOException {
+        var projectDir = this.directory.resolve("scala-mod");
+        var project = ProjectBuilder.builder().withProjectDir(projectDir.toFile()).build();
+        project.getPluginManager().apply("scala");
+        project.getPluginManager().apply("com.cleanroommc.cleanroomgradle");
+
+        var lib = file("demo-lib-1.0.0.jar",
+                modJson("{\"id\":\"demo_lib\",\"version\":\"1.0.0\",\"kind\":\"library\"}"), Map.of());
+        project.getDependencies().add(JarInJar.CONFIGURATION, project.files(lib));
+
+        var main = project.getExtensions()
+                .getByType(JavaPluginExtension.class)
+                .getSourceSets()
+                .named(SourceSet.MAIN_SOURCE_SET_NAME);
+        var scalaClasses = projectDir.resolve("build/classes/scala/main");
+        Files.createDirectories(scalaClasses);
+        // Keep build/classes/java/main absent, matching a pure Scala/Kotlin mod
+        var javaClasses = main.get().getJava().getClassesDirectory().get().getAsFile().toPath();
+        assertThat(javaClasses).doesNotExist();
+
+        var emptyGraph = project.getConfigurations().create("emptyUserdev");
+        var extension = project.getObjects().newInstance(JijExtension.class);
+        var jarInJar = new JarInJar(project, extension,
+                emptyGraph.getIncoming().getResolutionResult().getRootComponent());
+        var run = project.getTasks().register("runDev", JavaExec.class).get();
+        run.classpath(scalaClasses.toFile(), lib);
+        var mappingsFile = this.directory.resolve("mcp2srg.tsrg");
+        Files.writeString(mappingsFile, MCP_TO_SRG);
+        var listFile = project.getLayout().getBuildDirectory().file("jij.mf");
+        jarInJar.listForRun(run, main, listFile, project.files(mappingsFile));
+
+        run.getActions().getFirst().execute(run);
+
+        try (var in = Files.newInputStream(listFile.get().getAsFile().toPath())) {
+            var manifest = new Manifest(in);
+            var section = manifest.getEntries().get(lib.getAbsolutePath());
+            assertThat(section).isNotNull();
+            assertThat(section.getValue("Parent")).isEqualTo(scalaClasses.toAbsolutePath().toString());
+        }
     }
 
     private JarInJar.Scan scan(String name, Map<String, byte[]> entries, Map<String, String> attributes)

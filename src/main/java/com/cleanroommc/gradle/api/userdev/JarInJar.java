@@ -1056,7 +1056,14 @@ public final class JarInJar {
         var planner = this.planner.withMappings(mcpToSrg);
         // The collection rather than its resolved provider, so transforms still run when the task does
         var runtime = this.runtime.get().getIncoming().getArtifacts();
-        var parent = sourceSet.map(value -> value.getOutput().getClassesDirs().getFiles().iterator().next());
+        var parentCandidates = sourceSet.map(value -> {
+            var dirs = new ArrayList<>(value.getOutput().getClassesDirs().getFiles());
+            var resources = value.getOutput().getResourcesDir();
+            if (resources != null) {
+                dirs.add(resources);
+            }
+            return List.copyOf(dirs);
+        });
         var path = listFile.map(file -> file.getAsFile().getAbsolutePath());
         var enabled = this.enabled;
         var classpath = this.classpath;
@@ -1070,7 +1077,9 @@ public final class JarInJar {
             }
             var resolved = planner.plan();
             report(resolved.warnings(), planner.problems());
-            writeDevList(listFile.get().getAsFile(), resolved, runtime.getArtifacts(), parent.get(),
+            var candidates = parentCandidates.get();
+            var parent = candidates.stream().filter(File::isDirectory).findFirst().orElseGet(candidates::getFirst);
+            writeDevList(listFile.get().getAsFile(), resolved, runtime.getArtifacts(), parent,
                     ((JavaExec) t).getClasspath());
         });
     }
