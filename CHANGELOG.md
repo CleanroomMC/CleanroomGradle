@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.32.0 - 2026-12-25
+
+### Feature
+
+- **userdev**: Scala support through buildscript *[commit by [@Rongmario](https://github.com/Rongmario) in [0e18cf7](https://github.com/CleanroomMC/CleanroomGradle/commit/0e18cf7dfc54dc55646bb1826c4b9635ae48941a)]*
+- **userdev**: Strip references to hidden types and list what each package lost *[commit by [@Rongmario](https://github.com/Rongmario) in [6787826](https://github.com/CleanroomMC/CleanroomGradle/commit/67878261bcf6a5ec580654fcad1f914212cf699d)]*
+
+### Build and Dependencies
+
+- **deps**: Update conventions to 1.9.1 *[commit by [@Rongmario](https://github.com/Rongmario) in [b188dae](https://github.com/CleanroomMC/CleanroomGradle/commit/b188dae762d4051d892639bf405282a6d8c2e626)]*
+
+**Full Changelog**: https://github.com/CleanroomMC/CleanroomGradle/compare/0.31.0...0.32.0
+
 ## 0.31.0 - 2026-12-24
 
 ### Feature
