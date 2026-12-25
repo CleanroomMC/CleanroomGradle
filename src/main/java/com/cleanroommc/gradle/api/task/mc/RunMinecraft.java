@@ -36,6 +36,7 @@ import org.gradle.work.DisableCachingByDefault;
 
 import net.minecraftforge.fml.relauncher.Side;
 
+import java.io.EOFException;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -96,6 +97,9 @@ public abstract class RunMinecraft extends LazilyConstructedJavaExec {
 
     private static boolean consoleInput() throws IOException {
         var scanner = new Scanner(System.in);
+        if (!scanner.hasNextLine()) {
+            throw new EOFException("Standard input is closed");
+        }
         var userInput = scanner.nextLine().trim();
         return userInput.startsWith("y") || userInput.startsWith("Y");
     }
