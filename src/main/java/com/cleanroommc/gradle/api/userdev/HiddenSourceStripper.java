@@ -78,6 +78,43 @@ final class HiddenSourceStripper {
     private final Map<Path, Map<String, String>> lost = new TreeMap<>();
     private final Map<TypeElement, HiddenApi.Mark> classes = new HashMap<>();
 
+    private final TreePathScanner<Boolean, Void> references = new TreePathScanner<>() {
+
+        @Override
+        public Boolean visitMethod(MethodTree method, Void unused) {
+            return Boolean.TRUE.equals(scan(method.getReturnType(), null))
+                    || Boolean.TRUE.equals(scan(method.getParameters(), null))
+                    || Boolean.TRUE.equals(scan(method.getThrows(), null))
+                    || Boolean.TRUE.equals(scan(method.getTypeParameters(), null));
+        }
+
+        @Override
+        public Boolean visitVariable(VariableTree field, Void unused) {
+            return scan(field.getType(), null);
+        }
+
+        @Override
+        public Boolean visitAnnotation(AnnotationTree tree, Void unused) {
+            return false;
+        }
+
+        @Override
+        public Boolean visitIdentifier(IdentifierTree tree, Void unused) {
+            return hidden(reference(getCurrentPath()));
+        }
+
+        @Override
+        public Boolean visitMemberSelect(MemberSelectTree tree, Void unused) {
+            return hidden(reference(getCurrentPath()));
+        }
+
+        @Override
+        public Boolean reduce(Boolean left, Boolean right) {
+            return Boolean.TRUE.equals(left) || Boolean.TRUE.equals(right);
+        }
+
+    };
+
     private HiddenSourceStripper(Path root, String annotation, JavacTask task) {
         this.root = root;
         this.annotation = annotation;
@@ -97,8 +134,9 @@ final class HiddenSourceStripper {
                 texts.put(file, Files.readString(file));
             }
         }
-        if (texts.values().stream().noneMatch(text -> text.contains(annotation)
-                || text.contains(HiddenApi.EXPOSED_ANNOTATION))) {
+        if (texts.values()
+                .stream()
+                .noneMatch(text -> text.contains(annotation) || text.contains(HiddenApi.EXPOSED_ANNOTATION))) {
             return;
         }
         var compiler = ToolProvider.getSystemJavaCompiler();
@@ -111,70 +149,6 @@ final class HiddenSourceStripper {
                     fileManager.getJavaFileObjectsFromPaths(texts.keySet()));
             var units = task.parse();
             new HiddenSourceStripper(root, annotation, task).strip(units, texts);
-        }
-    }
-
-    private void strip(Iterable<? extends CompilationUnitTree> units, Map<Path, String> texts) throws IOException {
-        Map<Path, HiddenApi.Mark> packages = new HashMap<>();
-        for (var unit : units) {
-            var mark = mark(unit.getPackageAnnotations());
-            if (mark != null) {
-                packages.put(Path.of(unit.getSourceFile().toUri()).getParent(), mark);
-            }
-        }
-        for (var unit : units) {
-            var file = Path.of(unit.getSourceFile().toUri());
-            var directory = file.getParent();
-            while (!directory.equals(root) && !packages.containsKey(directory)) {
-                directory = directory.getParent();
-            }
-            var mark = packages.get(directory);
-            var text = texts.get(file);
-            if (mark != null && mark.hides()) {
-                dropped.add(file);
-            }
-            if (!file.endsWith(PACKAGE_INFO)
-                    && (mark != null || text.contains(annotation) || text.contains(HiddenApi.EXPOSED_ANNOTATION))) {
-                findMarks(new TreePath(unit), unit.getTypeDecls(), "", mark);
-            }
-        }
-
-        for (var unit : units) {
-            var file = Path.of(unit.getSourceFile().toUri());
-            if (dropped.contains(file) || file.endsWith(PACKAGE_INFO)) {
-                continue;
-            }
-            if (!unit.getTypeDecls().isEmpty() && unit.getTypeDecls().stream()
-                    .allMatch(type -> type instanceof ClassTree declared && hidden(declared.getModifiers()))) {
-                dropped.add(file);
-                continue;
-            }
-            var original = texts.get(file);
-            var text = new Pruner(unit, original).prune();
-            if (!original.contentEquals(text)) {
-                Files.writeString(file, text);
-                texts.put(file, text.toString());
-            }
-        }
-        for (var file : dropped) {
-            Files.delete(file);
-            texts.remove(file);
-        }
-        texts.keySet().removeIf(file -> file.endsWith(PACKAGE_INFO));
-        var kept = texts.keySet().stream().map(Path::getParent).collect(Collectors.toSet());
-        for (var entry : lost.entrySet()) {
-            var directory = entry.getKey();
-            var pkg = dotted(directory);
-            if (pkg.isEmpty()) {
-                continue;
-            }
-            var prefix = pkg + ".";
-            if (kept.contains(directory)
-                    || texts.values().stream().anyMatch(text -> names(text, prefix, entry.getValue().keySet()))) {
-                describe(pkg, directory, entry.getValue());
-            } else {
-                Files.deleteIfExists(directory.resolve(PACKAGE_INFO));
-            }
         }
     }
 
@@ -227,12 +201,96 @@ final class HiddenSourceStripper {
         return false;
     }
 
-    private String dotted(Path path) {
-        return root.relativize(path).toString().replace(File.separatorChar, '.');
-    }
-
     private static int lines(CharSequence text, int start, int end) {
         return (int) text.subSequence(start, end).chars().filter(c -> c == '\n').count();
+    }
+
+    private static String constant(Tree tree) {
+        return switch (tree) {
+            case LiteralTree literal -> String.valueOf(literal.getValue());
+            case BinaryTree sum -> constant(sum.getLeftOperand()) + constant(sum.getRightOperand());
+            default -> "";
+        };
+    }
+
+    private static AnnotationTree find(Iterable<? extends AnnotationTree> annotations, String annotation) {
+        for (var tree : annotations) {
+            var type = tree.getAnnotationType().toString();
+            if (type.equals(annotation) || type.endsWith("." + annotation)) {
+                return tree;
+            }
+        }
+        return null;
+    }
+
+    private void strip(Iterable<? extends CompilationUnitTree> units, Map<Path, String> texts) throws IOException {
+        Map<Path, HiddenApi.Mark> packages = new HashMap<>();
+        for (var unit : units) {
+            var mark = mark(unit.getPackageAnnotations());
+            if (mark != null) {
+                packages.put(Path.of(unit.getSourceFile().toUri()).getParent(), mark);
+            }
+        }
+        for (var unit : units) {
+            var file = Path.of(unit.getSourceFile().toUri());
+            var directory = file.getParent();
+            while (!directory.equals(root) && !packages.containsKey(directory)) {
+                directory = directory.getParent();
+            }
+            var mark = packages.get(directory);
+            var text = texts.get(file);
+            if (mark != null && mark.hides()) {
+                dropped.add(file);
+            }
+            if (!file.endsWith(PACKAGE_INFO)
+                    && (mark != null || text.contains(annotation) || text.contains(HiddenApi.EXPOSED_ANNOTATION))) {
+                findMarks(new TreePath(unit), unit.getTypeDecls(), "", mark);
+            }
+        }
+
+        for (var unit : units) {
+            var file = Path.of(unit.getSourceFile().toUri());
+            if (dropped.contains(file) || file.endsWith(PACKAGE_INFO)) {
+                continue;
+            }
+            if (!unit.getTypeDecls().isEmpty()
+                    && unit.getTypeDecls()
+                            .stream()
+                            .allMatch(type -> type instanceof ClassTree declared && hidden(declared.getModifiers()))) {
+                dropped.add(file);
+                continue;
+            }
+            var original = texts.get(file);
+            var text = new Pruner(unit, original).prune();
+            if (!original.contentEquals(text)) {
+                Files.writeString(file, text);
+                texts.put(file, text.toString());
+            }
+        }
+        for (var file : dropped) {
+            Files.delete(file);
+            texts.remove(file);
+        }
+        texts.keySet().removeIf(file -> file.endsWith(PACKAGE_INFO));
+        var kept = texts.keySet().stream().map(Path::getParent).collect(Collectors.toSet());
+        for (var entry : lost.entrySet()) {
+            var directory = entry.getKey();
+            var pkg = dotted(directory);
+            if (pkg.isEmpty()) {
+                continue;
+            }
+            var prefix = pkg + ".";
+            if (kept.contains(directory)
+                    || texts.values().stream().anyMatch(text -> names(text, prefix, entry.getValue().keySet()))) {
+                describe(pkg, directory, entry.getValue());
+            } else {
+                Files.deleteIfExists(directory.resolve(PACKAGE_INFO));
+            }
+        }
+    }
+
+    private String dotted(Path path) {
+        return root.relativize(path).toString().replace(File.separatorChar, '.');
     }
 
     /**
@@ -252,26 +310,23 @@ final class HiddenSourceStripper {
         return find(annotations, HiddenApi.EXPOSED_ANNOTATION) == null ? null : new HiddenApi.Mark(false, "");
     }
 
-    private static String constant(Tree tree) {
-        return switch (tree) {
-            case LiteralTree literal -> String.valueOf(literal.getValue());
-            case BinaryTree sum -> constant(sum.getLeftOperand()) + constant(sum.getRightOperand());
-            default -> "";
-        };
-    }
-
     private boolean hidden(ModifiersTree modifiers) {
         return find(modifiers.getAnnotations(), annotation) != null;
     }
 
-    private static AnnotationTree find(Iterable<? extends AnnotationTree> annotations, String annotation) {
-        for (var tree : annotations) {
-            var type = tree.getAnnotationType().toString();
-            if (type.equals(annotation) || type.endsWith("." + annotation)) {
-                return tree;
+    private boolean hidden(Element element) {
+        while (element instanceof TypeElement type) {
+            var mark = classes.get(type);
+            if (mark != null) {
+                return mark.hides();
             }
+            element = type.getEnclosingElement();
         }
-        return null;
+        return false;
+    }
+
+    private boolean hidden(TypeMirror type) {
+        return type instanceof DeclaredType declared && hidden(declared.asElement());
     }
 
     private void findMarks(TreePath parent, List<? extends Tree> declarations, String prefix, HiddenApi.Mark fallback) {
@@ -302,61 +357,14 @@ final class HiddenSourceStripper {
         }
     }
 
-    private final TreePathScanner<Boolean, Void> references = new TreePathScanner<>() {
-
-        @Override
-        public Boolean visitMethod(MethodTree method, Void unused) {
-            return Boolean.TRUE.equals(scan(method.getReturnType(), null))
-                    || Boolean.TRUE.equals(scan(method.getParameters(), null))
-                    || Boolean.TRUE.equals(scan(method.getThrows(), null))
-                    || Boolean.TRUE.equals(scan(method.getTypeParameters(), null));
-        }
-
-        @Override
-        public Boolean visitVariable(VariableTree field, Void unused) {
-            return scan(field.getType(), null);
-        }
-
-        @Override
-        public Boolean visitAnnotation(AnnotationTree tree, Void unused) {
-            return false;
-        }
-
-        @Override
-        public Boolean visitIdentifier(IdentifierTree tree, Void unused) {
-            return hidden(reference(getCurrentPath()));
-        }
-
-        @Override
-        public Boolean visitMemberSelect(MemberSelectTree tree, Void unused) {
-            return hidden(reference(getCurrentPath()));
-        }
-
-        @Override
-        public Boolean reduce(Boolean left, Boolean right) {
-            return Boolean.TRUE.equals(left) || Boolean.TRUE.equals(right);
-        }
-
-    };
-
-    private boolean hidden(Element element) {
-        while (element instanceof TypeElement type) {
-            var mark = classes.get(type);
-            if (mark != null) {
-                return mark.hides();
-            }
-            element = type.getEnclosingElement();
-        }
-        return false;
-    }
-
     private TypeMirror reference(TreePath path) {
         var type = trees.getTypeMirror(path);
         // Incomplete sources can reference a package-private class through a wildcard import.
         if (type instanceof DeclaredType error && type.getKind() == TypeKind.ERROR) {
             var name = error.asElement().getSimpleName();
             for (var imported : path.getCompilationUnit().getImports()) {
-                if (!imported.isStatic() && imported.getQualifiedIdentifier() instanceof MemberSelectTree target
+                if (!imported.isStatic()
+                        && imported.getQualifiedIdentifier() instanceof MemberSelectTree target
                         && target.getIdentifier().contentEquals("*")) {
                     var element = elements.getTypeElement(target.getExpression() + "." + name);
                     if (hidden(element)) {
@@ -369,10 +377,6 @@ final class HiddenSourceStripper {
             }
         }
         return type;
-    }
-
-    private boolean hidden(TypeMirror type) {
-        return type instanceof DeclaredType declared && hidden(declared.asElement());
     }
 
     private String inherit(TypeMirror type, Map<String, String> interfaces, boolean direct) {
@@ -388,7 +392,8 @@ final class HiddenSourceStripper {
             } else if (hidden(parent)) {
                 inherit(parent, interfaces, false);
             } else {
-                interfaces.putIfAbsent(name.getQualifiedName().toString(), JAVA_LANG.matcher(parent.toString()).replaceAll(""));
+                interfaces.putIfAbsent(name.getQualifiedName().toString(),
+                        JAVA_LANG.matcher(parent.toString()).replaceAll(""));
             }
         }
         // javac can omit unresolved interfaces and erase arguments on unresolved superclasses.
@@ -420,9 +425,14 @@ final class HiddenSourceStripper {
             var value = JAVA_LANG.matcher(arguments.get(i).toString()).replaceAll("");
             replacements.put(parameters.get(i).getSimpleName().toString(), direct ? value : value.replace(",", ", "));
         }
-        return IDENTIFIER.matcher(parent.toString()).replaceAll(match ->
-                Matcher.quoteReplacement(replacements.getOrDefault(match.group(), match.group())));
+        return IDENTIFIER.matcher(parent.toString())
+                .replaceAll(match -> Matcher.quoteReplacement(replacements.getOrDefault(match.group(), match.group())));
     }
+
+    /**
+     * A source change. A null replacement removes a declaration along with its javadoc.
+     */
+    private record Edit(long start, long end, String replacement) { }
 
     /** Visits declarations without descending into method bodies or field initializers. */
     private final class Pruner {
@@ -455,9 +465,7 @@ final class HiddenSourceStripper {
                 }
                 var before = text.substring(0, (int) edit.start()).stripTrailing();
                 var javadoc = before.lastIndexOf("/**");
-                if (before.endsWith("*/")
-                        && javadoc != -1
-                        && before.indexOf("*/", javadoc) == before.length() - 2) {
+                if (before.endsWith("*/") && javadoc != -1 && before.indexOf("*/", javadoc) == before.length() - 2) {
                     before = before.substring(0, javadoc).stripTrailing();
                 }
                 text.replace(before.length(), end, "\n".repeat(lines(text, before.length(), end)));
@@ -582,8 +590,8 @@ final class HiddenSourceStripper {
         }
 
         private String written(Tree type) {
-            return text.substring((int) positions.getStartPosition(unit, type),
-                    (int) positions.getEndPosition(unit, type));
+            return text.substring((int) positions.getStartPosition(unit, type), (int) positions.getEndPosition(unit,
+                            type));
         }
 
         private void remove(Tree tree) {
@@ -596,10 +604,5 @@ final class HiddenSourceStripper {
         }
 
     }
-
-    /**
-     * A source change. A null replacement removes a declaration along with its javadoc.
-     */
-    private record Edit(long start, long end, String replacement) { }
 
 }

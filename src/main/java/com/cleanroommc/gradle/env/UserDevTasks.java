@@ -22,6 +22,7 @@ import com.cleanroommc.gradle.api.task.common.WriteModDescriptor;
 import com.cleanroommc.gradle.api.task.mc.RunMinecraft;
 import com.cleanroommc.gradle.api.task.userdev.ExtractUserdevFile;
 import com.cleanroommc.gradle.api.userdev.AccessTransformers;
+import com.cleanroommc.gradle.api.userdev.CheckScalaVersion;
 import com.cleanroommc.gradle.api.userdev.IndexHiddenApi;
 import com.cleanroommc.gradle.api.userdev.JarInJar;
 import com.cleanroommc.gradle.api.userdev.MaterializeUserdevClasses;
@@ -29,7 +30,6 @@ import com.cleanroommc.gradle.api.userdev.MaterializeUserdevSources;
 import com.cleanroommc.gradle.api.userdev.PrepareUserdev;
 import com.cleanroommc.gradle.api.userdev.SelectPrepared;
 import com.cleanroommc.gradle.api.userdev.SelectUserdevClasses;
-import com.cleanroommc.gradle.api.userdev.CheckScalaVersion;
 import com.cleanroommc.gradle.api.userdev.StripHiddenFromDependency;
 import com.cleanroommc.gradle.api.userdev.StripHiddenFromUserdev;
 import com.cleanroommc.gradle.api.userdev.UserdevAttributes;
@@ -321,8 +321,8 @@ public final class UserDevTasks {
         // Gradle picks the Scala compiler's version from scala3-library_3, which brings scala-library along
         var scalaLibraries = scala.filter(enabled -> enabled)
                 .flatMap(_ -> userdev.getScalaVersion())
-                .map(scalaVersion -> List.<Dependency>of(
-                        project.getDependencyFactory().create("org.scala-lang", "scala3-library_3", scalaVersion),
+                .map(scalaVersion -> List.<Dependency>of(project.getDependencyFactory()
+                                .create("org.scala-lang", "scala3-library_3", scalaVersion),
                         project.getDependencyFactory()
                                 .create("org.scala-lang.modules", "scala-parser-combinators_3",
                                         SCALA_PARSER_COMBINATORS)))
@@ -349,16 +349,14 @@ public final class UserDevTasks {
                             JavaPlugin.RUNTIME_CLASSPATH_CONFIGURATION_NAME)) {
                         task.getRoots()
                                 .add(project.getConfigurations()
-                                        .named(name)
-                                        .flatMap(configuration -> configuration.getIncoming()
-                                                .getResolutionResult()
-                                                .getRootComponent()));
+                                                .named(name)
+                                                .flatMap(configuration -> configuration.getIncoming()
+                                                        .getResolutionResult()
+                                                        .getRootComponent()));
                     }
                     task.getBuildFile().set(buildFile);
                 });
-                project.getTasks()
-                        .named(JavaPlugin.COMPILE_JAVA_TASK_NAME)
-                        .configure(task -> task.dependsOn(check));
+                project.getTasks().named(JavaPlugin.COMPILE_JAVA_TASK_NAME).configure(task -> task.dependsOn(check));
             });
             var spec = (ModSpec) declared;
             scala.set(spec.getScala().convention(false));

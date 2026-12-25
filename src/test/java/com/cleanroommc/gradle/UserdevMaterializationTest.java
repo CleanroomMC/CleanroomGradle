@@ -271,18 +271,7 @@ class UserdevMaterializationTest extends BaseFunctionalTest {
 
         var failure = runner("1.10.0", "compileJava").buildAndFail().getOutput();
         assertThat(failure).contains("org.scala-lang:scala3-library_3 resolved to 3.11.0, Cleanroom supplies 3.10.0",
-                "Requested by net.test:addon:1.0.",
-                "Update Cleanroom to a version that supplies 3.11.0");
-    }
-
-    private void publish(String group, String artifact, String version, String dependencies) throws IOException {
-        var module = Files.createDirectories(this.projectDir.resolve("repo/" + group.replace('.', '/') + "/" + artifact
-                + "/" + version));
-        Files.writeString(module.resolve(artifact + "-" + version + ".pom"),
-                "<project><modelVersion>4.0.0</modelVersion><groupId>%s</groupId><artifactId>%s</artifactId>"
-                        .formatted(group, artifact)
-                        + "<version>%s</version>%s</project>".formatted(version, dependencies));
-        Files.write(module.resolve(artifact + "-" + version + ".jar"), legacyJar("net/test/Stub", "java/lang/Object"));
+                "Requested by net.test:addon:1.0.", "Update Cleanroom to a version that supplies 3.11.0");
     }
 
     @Test
@@ -313,13 +302,15 @@ class UserdevMaterializationTest extends BaseFunctionalTest {
         Files.writeString(script,
                 "\ncleanroom.mod { id = 'examplemod'; version = '1.0.0'; requires 'jei', '[4.16,)' }\n",
                 StandardOpenOption.APPEND);
-        assertThat(runner("1.10.0", "printScala", "printScalaLibraries").build().getOutput())
-                .contains("SCALA -> [false, false]", "LIBRARIES -> []");
+        assertThat(runner("1.10.0", "printScala", "printScalaLibraries").build().getOutput()).contains(
+                "SCALA -> [false, false]", "LIBRARIES -> []");
 
         Files.writeString(script, "\ncleanroom.mod { scala = true }\n", StandardOpenOption.APPEND);
 
-        assertThat(runner("1.10.0", "printScalaLibraries").build().getOutput())
-                .contains("LIBRARIES -> [scala3-library_3:3.10.0, scala-parser-combinators_3:2.5.0]");
+        assertThat(runner("1.10.0", "printScalaLibraries")
+                        .build()
+                        .getOutput()).contains("LIBRARIES -> [scala3-library_3:3.10.0, "
+                        + "scala-parser-combinators_3:2.5.0]");
 
         assertThat(runner("1.10.0", "printScala", "processResources")
                         .build()
@@ -499,6 +490,16 @@ class UserdevMaterializationTest extends BaseFunctionalTest {
                     .isEqualTo(mcpRules);
             assertThat(onClasspath(output, classpath, "other.jar")).as(classpath).isEqualTo(other);
         }
+    }
+
+    private void publish(String group, String artifact, String version, String dependencies) throws IOException {
+        var module = Files.createDirectories(this.projectDir.resolve("repo/" + group.replace('.', '/') + "/" + artifact
+                        + "/" + version));
+        Files.writeString(module.resolve(artifact + "-" + version + ".pom"),
+                "<project><modelVersion>4.0.0</modelVersion><groupId>%s</groupId><artifactId>%s</artifactId>".formatted(
+                                group, artifact)
+                        + "<version>%s</version>%s</project>".formatted(version, dependencies));
+        Files.write(module.resolve(artifact + "-" + version + ".jar"), legacyJar("net/test/Stub", "java/lang/Object"));
     }
 
     private Map<String, Path> resolve(String version, String... extra) {

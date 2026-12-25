@@ -101,7 +101,8 @@ public abstract class ModSpec extends StratumSpec {
         if (!requires.has(ScalaVersionValueSource.SCALA_PROVIDER)) {
             var version = getScalaVersion().getOrNull();
             if (version == null) {
-                throw new InvalidUserDataException("scala = true requires a Cleanroom version that ships the Scala provider.");
+                throw new InvalidUserDataException("scala = true requires a Cleanroom version that ships the Scala "
+                                + "provider.");
             }
             requires.addProperty(ScalaVersionValueSource.SCALA_PROVIDER, "[" + version + ",)");
         }

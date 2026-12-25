@@ -24,6 +24,7 @@ import org.gradle.api.provider.MapProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.TaskAction;
+import org.gradle.work.DisableCachingByDefault;
 
 import java.util.ArrayDeque;
 import java.util.HashSet;
@@ -36,6 +37,7 @@ import javax.inject.Inject;
 /**
  * Fails when a dependency raises a library of Cleanroom's Scala provider, since players still get Cleanroom's.
  */
+@DisableCachingByDefault(because = "Verification task with no outputs")
 public abstract class CheckScalaVersion extends DefaultTask {
 
     /** The version Cleanroom supplies of each {@code group:name}. */
@@ -78,7 +80,8 @@ public abstract class CheckScalaVersion extends DefaultTask {
                 var module = requested.getModuleIdentifier().toString();
                 var cleanroom = supplied.get(module);
                 var selected = resolved.getSelected().getModuleVersion();
-                if (cleanroom == null || selected == null
+                if (cleanroom == null
+                        || selected == null
                         || JarInJar.compareVersions(selected.getVersion(), cleanroom) <= 0) {
                     continue;
                 }
@@ -95,16 +98,14 @@ public abstract class CheckScalaVersion extends DefaultTask {
         if (newer.isEmpty()) {
             return;
         }
-        var findings = newer.entrySet()
-                .stream()
-                .map(entry -> {
-                    var requesters = entry.getValue().isEmpty() ? ""
-                            : "Requested by " + String.join(", ", entry.getValue()) + ". ";
-                    return new ModJar.Finding(CleanroomProblems.SCALA_VERSION, entry.getKey(),
-                            "Players get Cleanroom's version, so a mod built against a newer one can fail at launch.",
-                            requesters + solutions.get(entry.getKey()));
-                })
-                .toList();
+        var findings = newer.entrySet().stream().map(entry -> {
+            var requesters = entry.getValue().isEmpty()
+                    ? ""
+                    : "Requested by " + String.join(", ", entry.getValue()) + ". ";
+            return new ModJar.Finding(CleanroomProblems.SCALA_VERSION, entry.getKey(),
+                    "Players get Cleanroom's version, so a mod built against a newer one can fail at launch.",
+                    requesters + solutions.get(entry.getKey()));
+        }).toList();
         throw CleanroomProblems.failing(getProblems(), getBuildFile().get(),
                 "Cleanroom's Scala is older than what this mod resolves:", findings);
     }

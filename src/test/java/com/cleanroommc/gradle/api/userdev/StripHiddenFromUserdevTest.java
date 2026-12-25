@@ -350,9 +350,10 @@ class StripHiddenFromUserdevTest {
 
     @Test
     void resolvesGenericInterfacesFromTheSourceClasspath() throws IOException {
-        var library = jar("library.jar", Map.of("library/ViewFace.class",
-                type("library/ViewFace", "<T:Ljava/lang/Object;>Ljava/lang/Object;", "java/lang/Object")));
-        source("old/Base.java", """
+        var library = jar("library.jar", Map.of("library/ViewFace.class", type("library/ViewFace",
+                                "<T:Ljava/lang/Object;>Ljava/lang/Object;", "java/lang/Object")));
+        source("old/Base.java",
+                """
                 package old;
                 import library.ViewFace;
                 import java.util.List;
@@ -362,8 +363,8 @@ class StripHiddenFromUserdevTest {
 
         StripHiddenFromUserdev.stripSources(this.directory, ANNOTATION, List.of(library));
 
-        assertThat(this.directory.resolve("api/Child.java"))
-                .hasContent("package api; public class Child implements library.ViewFace<java.util.List<String>> { }");
+        assertThat(this.directory.resolve("api/Child.java")).hasContent("package api; public class Child implements "
+                        + "library.ViewFace<java.util.List<String>> { }");
     }
 
     @Test
@@ -372,7 +373,8 @@ class StripHiddenFromUserdevTest {
         source("old/Base.java", "package old; class Base<T> extends api.Parent<T> implements Face<T> { }");
         source("old/Face.java", "package old; interface Face<T> extends api.View<T> { }");
         source("old/Pair.java", "package old; class Pair<K,V> extends Base<java.util.Map<K,V>> { }");
-        source("api/Child.java", """
+        source("api/Child.java",
+                """
                 package api;
                 import java.util.List;
                 import old.*;
@@ -383,11 +385,12 @@ class StripHiddenFromUserdevTest {
 
         StripHiddenFromUserdev.stripSources(this.directory, ANNOTATION);
 
-        assertThat(this.directory.resolve("api/Child.java")).content().contains(
-                "class Child<E> extends api.Parent<java.util.Map<String, java.util.List<? extends E[]>>> "
-                        + "implements api.View<java.util.Map<String, java.util.List<? extends E[]>>> { }",
-                "class Raw extends api.Parent implements api.View { }",
-                "class Direct implements api.View<java.util.Map<String,E>> { }");
+        assertThat(this.directory.resolve("api/Child.java"))
+                .content()
+                .contains("class Child<E> extends api.Parent<java.util.Map<String, java.util.List<? extends E[]>>> "
+                                + "implements api.View<java.util.Map<String, java.util.List<? extends E[]>>> { }",
+                        "class Raw extends api.Parent implements api.View { }",
+                        "class Direct implements api.View<java.util.Map<String,E>> { }");
     }
 
     @Test
@@ -490,7 +493,8 @@ class StripHiddenFromUserdevTest {
         source("bare/Hooks.java", "package bare;\n\n@HideFromUserdev\npublic class Hooks { }\n");
         source("bare/sub/Deep.java", "package bare.sub;\n\n@HideFromUserdev\npublic class Deep { }\n");
         source("api/Caller.java",
-                "package api;\n\nimport old.*;\n\nclass Caller {\n    Object hook = new bare.Hooks();\n    Object other = new other.gone.Impl();\n}\n");
+                "package api;\n\nimport old.*;\n\nclass Caller {\n    Object hook = new bare.Hooks();\n"
+                        + "    Object other = new other.gone.Impl();\n}\n");
         source("gone/package-info.java", "package gone;\n");
         source("gone/Impl.java", "package gone;\n\n@HideFromUserdev\npublic class Impl { }\n");
         source("open/package-info.java", "@NullMarked\npackage open;\n");
